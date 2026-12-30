@@ -231,7 +231,7 @@ local function raizDe(m)
 	end
 	local h = m:FindFirstChildOfClass("Humanoid")
 	return (h and h.RootPart) or m:FindFirstChild("HumanoidRootPart") or m.PrimaryPart
-		or m:FindFirstChildWhichIsA("BasePart")
+		or m:FindFirstChildWhichIsA("BasePart", true)
 end
 
 UIS.TouchTapInWorld:Connect(function(punto, enInterfaz)
@@ -247,6 +247,20 @@ UIS.TouchTapInWorld:Connect(function(punto, enInterfaz)
 				if m == jugador.Character then dist += 60 end
 				if visible and dist < cerca then mejor, cerca = m, dist end
 			end
+		end
+	end
+	-- lo que tocaste directamente, tenga o no Humanoid
+	local rayo = camara:ViewportPointToRay(punto.X, punto.Y)
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { jugador.Character, modelo }
+	local golpe = workspace:Raycast(rayo.Origin, rayo.Direction * 500, params)
+	local m = golpe and golpe.Instance:FindFirstAncestorOfClass("Model")
+	if m then
+		if m:FindFirstChildOfClass("Humanoid") then
+			mejor = m
+		elseif cerca > 60 and m:GetExtentsSize().Magnitude < 25 then
+			mejor = m
 		end
 	end
 	if not mejor then
@@ -269,7 +283,6 @@ UIS.TouchTapInWorld:Connect(function(punto, enInterfaz)
 	bVista.Text = "Vista: 1ra"
 	ponerToma(1)
 end)
-
 ---------------- 10 TOMAS CON MOVIMIENTO ----------------
 local function calcularToma(n, c, f, t)
 	local d = f:Cross(Vector3.yAxis)
@@ -556,7 +569,6 @@ local function encender()
 			end
 		end
 		if marca then marca.Adornee, marca.Enabled = blanco, not (enToma or aim) end
-
 		local t = suave and 1 - math.exp(-6 * dt) or 1
 		local meta = CFrame.fromEulerAnglesYXZ(pitch, yaw, inclinar)
 		if enToma and antes then
@@ -593,6 +605,7 @@ local function encender()
 		rec.Visible = os.clock() % 1 < 0.6
 	end)
 end
+
 bActiva.Activated:Connect(function() if activa then apagar() else encender() end end)
 bVista.Activated:Connect(function()
 	tercera = not tercera
@@ -872,7 +885,6 @@ for n = 1, TOTAL do
 	nombre.BackgroundTransparency = 0.4
 	pantallas[n] = { marco = m, vista = vista, lente = lente, nombre = nombre }
 end
-
 menu:GetPropertyChangedSignal("Visible"):Connect(function()
 	task.defer(function()
 		fondo.Visible = menu.Visible
@@ -1017,7 +1029,8 @@ local function verVivo(n)
 		local c = camaras[enVivo]
 		if not c then cerrarVivo(true) return end
 		local cf = c.cf
-		if enVivo <= FIJAS then
+		mover.Visible = enVivo <= FIJAS and not c.persigue
+		if enVivo <= FIJAS and not c.persigue then
 			local rot = CFrame.fromEulerAnglesYXZ(librePitch, libreYaw, 0)
 			for _, dir in pairs(pulsados) do librePos += rot:VectorToWorldSpace(dir) * 20 * dt end
 			cf = CFrame.new(librePos) * rot
@@ -1216,7 +1229,6 @@ local function paso(dt)
 		end
 	end
 end
-
 -- con el menú cerrado no corre nada
 function actualizarBucle()
 	local hace_falta = menu.Visible or enVivo == TOTAL
@@ -1301,11 +1313,12 @@ marcarModo(modo)
 
 ---------------- PESTAÑAS ----------------
 local tabs = {}
-for i, nombre in ipairs({ "Cámara", "Tomas", "Monitores", "Almacén", "Ajustes" }) do
-	tabs[i] = btn(fondo, UDim2.new((i - 1) / 5, 3, 0, 100), UDim2.new(1 / 5, -6, 0, 40), nombre)
+for i, nombre in ipairs({ "Cámara", "Tomas", "Monitores", "Almacén", "Ajustes", "🛰️" }) do
+	tabs[i] = btn(fondo, UDim2.new((i - 1) / 6, 2, 0, 100), UDim2.new(1 / 6, -4, 0, 40), nombre)
 	tabs[i].TextSize = 13
 end
 scroll.Position, scroll.Size = UDim2.fromOffset(0, 148), UDim2.new(1, 0, 1, -148)
+
 local bGrabar = btn(menu, UDim2.new(), UDim2.new(), "● Grabar todas")
 local bFoto = btn(menu, UDim2.new(), UDim2.new(), "Foto de todas")
 estilo(bGrabar, GRANATE, BLANCO)
@@ -1325,6 +1338,8 @@ local sDiez, sGrabar = seccion("Cámara 10 (persigue)"), seccion("Grabación")
 local info, sImagen = seccion(""), seccion("Imagen y movimiento")
 local sSalir = seccion("Salir")
 
+local sSat, sSolo = seccion("Satélite 🛰️"), seccion("Grabar cada cámara")
+local satBot, satCams = {}, {}
 local bTomas = {}
 for n = 0, #TOMAS do
 	local b = btn(menu, UDim2.new(), UDim2.new(), n == 0 and "Libre" or n .. ". " .. TOMAS[n])
@@ -1389,6 +1404,12 @@ acomodar = function()
 	elseif pestana == 4 then
 		titulo(info)
 		fila(elementos, 3, 64)
+	elseif pestana == 6 then
+		titulo(sSat)
+		fila({ bMarcar }, 1, 48)
+		fila(satBot, 2, 48)
+		titulo(sSolo)
+		fila(satCams, 3, 50)
 	else
 		titulo(sImagen)
 		fila({ bFiltro, bSuave, bDist, bCentrar }, 2, 50)
@@ -1414,6 +1435,7 @@ end
 ---------------- GRABAR ----------------
 local parar, ver
 
+local copiasPantalla = personajes
 local function personajes()
 	local t = {}
 	for _, h in ipairs(workspace:GetDescendants()) do
@@ -1452,10 +1474,12 @@ local function copiarActor(m)
 	return c
 end
 
-local function cuadro(toma)
+local function cuadro(toma, solo)
 	local f = { cams = {}, partes = {} }
-	for n, c in pairs(camaras) do f.cams[n] = c.cf * CFrame.new(0, 0, -2.3) end
-	if enVivo and camaras[enVivo] then f.cams[enVivo] = obtenerCamara().CFrame end
+	for n, c in pairs(camaras) do
+		if not solo or n == solo then f.cams[n] = c.cf * CFrame.new(0, 0, -2.3) end
+	end
+	if enVivo and camaras[enVivo] and (not solo or enVivo == solo) then f.cams[enVivo] = obtenerCamara().CFrame end
 	for _, m in ipairs(toma.gente) do
 		local r = m.Parent and m:FindFirstChild("HumanoidRootPart")
 		local cerca = false
@@ -1492,7 +1516,7 @@ parar = function()
 	if conexion then conexion:Disconnect() conexion = nil end
 	if grabando and #grabando.cuadros > 1 then
 		table.insert(videos, grabando)
-		if #videos > 5 then table.remove(videos, 1) end
+		if #videos > 12 then table.remove(videos, 1) end
 	end
 	grabando, flotante.Visible = nil, false
 	bGrabar.Text, vGrabar.Text = "● Grabar todas", "● Grabar"
@@ -1722,6 +1746,223 @@ bBorrar.Activated:Connect(function()
 	pestana = 4
 	cerrar()
 end)
+---------------- SATÉLITE, ESCUADRÓN Y GRABAR SOLA ----------------
+;(function()
+local satelite, rayo, apuntar = nil, nil, false
+local rastro, solos = {}, {}
+local DURACIONES, iDur, reloj = { 10, 20, 30, 60 }, 4, 0
+
+local function crearBoton(lista, texto)
+	local b = btn(menu, UDim2.new(), UDim2.new(), texto)
+	estilo(b)
+	table.insert(lista, b)
+	return b
+end
+local bSat = crearBoton(satBot, "Poner satélite")
+local bApuntar = crearBoton(satBot, "Apuntar: OFF")
+local bEnviar = crearBoton(satBot, "Enviar 9 cámaras")
+local bDur = crearBoton(satBot, "Duración: 60 s")
+
+local function parte(padre, tam, color, material)
+	local p = Instance.new("Part")
+	p.Size, p.Color, p.Material = tam, color, material or Enum.Material.SmoothPlastic
+	p.Anchored, p.CanCollide, p.CanTouch, p.CanQuery, p.CastShadow = true, false, false, false, false
+	p.Parent = padre
+	return p
+end
+
+local function crearSatelite(pos)
+	local m = Instance.new("Model")
+	m.Name = "Satelite"
+	local oro, azul = Color3.fromRGB(200, 165, 80), Color3.fromRGB(30, 55, 120)
+	m.PrimaryPart = parte(m, Vector3.new(2, 2, 2.5), oro, Enum.Material.Metal)
+	m.PrimaryPart.CFrame = CFrame.new()
+	for _, x in ipairs({ -1, 1 }) do
+		parte(m, Vector3.new(4, 0.15, 1.6), azul).CFrame = CFrame.new(x * 3.4, 0, 0)
+		parte(m, Vector3.new(0.6, 0.2, 0.2), oro).CFrame = CFrame.new(x * 1.2, 0, 0)
+	end
+	local plato = parte(m, Vector3.new(0.3, 1.8, 1.8), Color3.fromRGB(230, 230, 230))
+	plato.Shape = Enum.PartType.Cylinder
+	plato.CFrame = CFrame.new(0, -1.4, 0) * CFrame.Angles(0, 0, math.rad(90))
+	parte(m, Vector3.new(0.12, 1.4, 0.12), oro).CFrame = CFrame.new(0, 1.7, 0)
+	m:PivotTo(CFrame.new(pos))
+	m.Parent = workspace
+	return m
+end
+
+local function quitarSatelite()
+	if satelite then satelite:Destroy() end
+	if rayo then rayo:Destroy() end
+	satelite, rayo, apuntar = nil, nil, false
+	bSat.Text, bApuntar.Text = "Poner satélite", "Apuntar: OFF"
+end
+
+local function ponerSatelite()
+	if satelite then return true end
+	local char = jugador.Character
+	local base = raizDe(objetivo) or (char and char:FindFirstChild("HumanoidRootPart"))
+	if not base then return false end
+	satelite = crearSatelite(base.Position + Vector3.new(0, 45, 0))
+	bSat.Text = "Quitar satélite"
+	return true
+end
+
+local function centroDe(blanco)
+	return blanco.Position + Vector3.new(0, 1, 0)
+end
+
+local function libre(desde, hasta)
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { objetivo, jugador.Character }
+	params.RespectCanCollide = true
+	return not workspace:Spherecast(desde, 0.4, hasta - desde, params)
+end
+
+local function puesto(n, centro)
+	local a = (n - 1) * math.pi * 2 / FIJAS
+	local lejos = Vector3.new(math.cos(a) * 9, 1 + (n % 3) * 2.5, math.sin(a) * 9)
+	return sinParedes(centro, centro + lejos, objetivo)
+end
+
+local function mirar(n, c, pos, centro)
+	c.cf = CFrame.lookAt(pos, centro)
+	colocar(c.piezas, c.cf)
+	pantallas[n].lente.CFrame = c.cf * CFrame.new(0, 0, -2.3)
+	if c.copiado and (pos - c.copiadoEn).Magnitude > 80 then
+		c.copiado, c.copiadoEn = false, pos
+		c.mundo:ClearAllChildren()
+		copiasPantalla[n] = {}
+	end
+end
+
+local function textoSolo(n)
+	local t = solos[n]
+	satCams[n].Text = t and string.format("CAM %d  ■ %.0f s", n, #t.cuadros * PASO)
+		or "CAM " .. n .. "  ● Grabar"
+end
+
+local function pararSolo(n)
+	local t = solos[n]
+	if not t then return end
+	solos[n] = nil
+	if #t.cuadros > 1 then
+		table.insert(videos, t)
+		if #videos > 12 then table.remove(videos, 1) end
+		if pestana == 4 then refrescar() end
+	end
+	textoSolo(n)
+end
+
+for n = 1, FIJAS do
+	crearBoton(satCams, "")
+	textoSolo(n)
+	satCams[n].Activated:Connect(function()
+		if solos[n] then pararSolo(n) return end
+		if not camaras[n] then satCams[n].Text = "CAM " .. n .. " vacía" return end
+		solos[n] = nuevaToma()
+		textoSolo(n)
+	end)
+end
+
+bSat.Activated:Connect(function()
+	if satelite then quitarSatelite() else ponerSatelite() end
+end)
+bApuntar.Activated:Connect(function()
+	if not apuntar and not raizDe(objetivo) then bApuntar.Text = "Marca primero" return end
+	apuntar = not apuntar and ponerSatelite()
+	bApuntar.Text = apuntar and "Apuntar: ON" or "Apuntar: OFF"
+end)
+bDur.Activated:Connect(function()
+	iDur = iDur % #DURACIONES + 1
+	bDur.Text = "Duración: " .. DURACIONES[iDur] .. " s"
+end)
+bEnviar.Activated:Connect(function()
+	local blanco = raizDe(objetivo)
+	if not blanco then bEnviar.Text = "Marca primero" return end
+	bEnviar.Text = "Enviar 9 cámaras"
+	local centro = centroDe(blanco)
+	rastro = { centro }
+	for n = 1, FIJAS do
+		quitar(n)
+		local pos = puesto(n, centro)
+		local c = crear(n, CFrame.lookAt(pos, centro))
+		c.persigue = true
+	end
+	contar()
+end)
+
+local conexionSat = RunService.Heartbeat:Connect(function(dt)
+	if jugadorObjetivo and jugadorObjetivo.Character and not (objetivo and objetivo:IsDescendantOf(workspace)) then
+		objetivo = jugadorObjetivo.Character
+	end
+	local blanco = raizDe(objetivo)
+	if rayo then rayo.Transparency = 1 end
+	if blanco then
+		local centro = centroDe(blanco)
+		-- el rastro es el camino que ya recorrió: por ahí no hay paredes
+		local ultimo = rastro[#rastro]
+		if not ultimo or (centro - ultimo).Magnitude > 3 then
+			table.insert(rastro, centro)
+			if #rastro > 60 then table.remove(rastro, 1) end
+		end
+		if satelite then
+			local arriba = centro + Vector3.new(0, 45, 0)
+			local actual = satelite:GetPivot().Position
+			satelite:PivotTo(CFrame.new(actual:Lerp(arriba, 1 - math.exp(-3 * dt))))
+			if apuntar then
+				if not rayo then
+					rayo = parte(workspace, Vector3.one, Color3.new(1, 1, 1), Enum.Material.Neon)
+				end
+				local origen = satelite:GetPivot().Position - Vector3.new(0, 1.6, 0)
+				rayo.Size = Vector3.new(0.3, 0.3, (centro - origen).Magnitude)
+				rayo.CFrame = CFrame.lookAt((origen + centro) / 2, centro)
+				rayo.Transparency = 0.2
+			end
+		end
+		for n = 1, FIJAS do
+			local c = camaras[n]
+			if c and c.persigue then
+				local pos = c.cf.Position
+				local meta = puesto(n, centro)
+				if not libre(pos, meta) then
+					meta = nil
+					for i = #rastro, 1, -1 do
+						if (rastro[i] - pos).Magnitude > 1 and libre(pos, rastro[i]) then meta = rastro[i] break end
+					end
+				end
+				if meta and (meta - pos).Magnitude > 0.1 then
+					local d = meta - pos
+					pos += d.Unit * math.min(d.Magnitude, 28 * dt)
+				end
+				if (centro - pos).Magnitude > 0.5 then mirar(n, c, pos, centro) end
+			end
+		end
+	end
+
+	reloj += dt
+	if reloj < PASO then return end
+	reloj = math.min(reloj - PASO, PASO)
+	for n = 1, FIJAS do
+		local t = solos[n]
+		if t then
+			if not camaras[n] then
+				pararSolo(n)
+			else
+				cuadro(t, n)
+				textoSolo(n)
+				if #t.cuadros * PASO >= DURACIONES[iDur] then pararSolo(n) end
+			end
+		end
+	end
+end)
+
+gui.Destroying:Connect(function()
+	conexionSat:Disconnect()
+	quitarSatelite()
+end)
+end)()
+
 gui.Destroying:Connect(function()
 	parar()
 	RunService:UnbindFromRenderStep("VerGrabacion")
