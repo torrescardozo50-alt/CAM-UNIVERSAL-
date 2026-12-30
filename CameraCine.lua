@@ -329,7 +329,7 @@ local function esconder(g)
 	local info = { antes = g.Enabled }
 	g.Enabled = false
 	info.conexion = g:GetPropertyChangedSignal("Enabled"):Connect(function()
-		if g.Enabled then g.Enabled = false end
+		if g.Enabled then info.antes = true g.Enabled = false end
 	end)
 	ocultos[g] = info
 end
@@ -365,6 +365,87 @@ local function devolverPantalla()
 	Prompts.Enabled = promptsAntes
 end
 
+---------------- JOYSTICK ----------------
+-- usa el del juego; si no hay (o eliges PROPIO), muestra uno nuestro
+local joy = {}
+do
+	local GuiService = game:GetService("GuiService")
+	local forzar, dedo, tocado = false, nil, nil
+	local vector = Vector3.zero
+
+	local base = redondo(nuevo("Frame", mandos, UDim2.new(0, 45, 1, -175), UDim2.fromOffset(120, 120)), UDim.new(1, 0))
+	base.BackgroundTransparency, base.Active, base.Visible = 0.55, true, false
+	local bola = redondo(nuevo("Frame", base, UDim2.fromScale(0.5, 0.5), UDim2.fromOffset(56, 56)), UDim.new(1, 0))
+	bola.AnchorPoint = Vector2.new(0.5, 0.5)
+	bola.BackgroundColor3, bola.BackgroundTransparency = Color3.new(1, 1, 1), 0.35
+
+	local bJoy = redondo(nuevo("TextButton", mandos, UDim2.new(1, -145, 1, -330), UDim2.fromOffset(120, 40), "Joystick: AUTO"))
+	bJoy.Visible = UIS.TouchEnabled
+	bJoy.Activated:Connect(function()
+		forzar = not forzar
+		bJoy.Text = forzar and "Joystick: PROPIO" or "Joystick: AUTO"
+	end)
+
+	local function centrar()
+		dedo, vector = nil, Vector3.zero
+		bola.Position = UDim2.fromScale(0.5, 0.5)
+	end
+	local function mover(i)
+		local centro = base.AbsolutePosition + base.AbsoluteSize / 2
+		local d = Vector2.new(i.Position.X, i.Position.Y) - centro
+		if d.Magnitude > 50 then d = d.Unit * 50 end
+		bola.Position = UDim2.new(0.5, d.X, 0.5, d.Y)
+		vector = Vector3.new(d.X / 50, 0, d.Y / 50)
+	end
+	base.InputBegan:Connect(function(i)
+		if not dedo and esToque(i) then dedo = i mover(i) end
+	end)
+	UIS.InputChanged:Connect(function(i)
+		if mismoDedo(dedo, i) then mover(i) end
+	end)
+	UIS.InputEnded:Connect(function(i)
+		if dedo and (i == dedo or i.UserInputType == Enum.UserInputType.MouseButton1) then centrar() end
+	end)
+
+	local function devolverTactil()
+		if tocado then tocado.Enabled = true tocado = nil end
+	end
+
+	local function hayDelJuego(tg)
+		if not controles or not tg or not GuiService.TouchControlsEnabled then return false end
+		if not tg.Enabled and tg ~= tocado then return false end
+		local marcoTactil = tg:FindFirstChild("TouchControlFrame")
+		local palanca = marcoTactil and (marcoTactil:FindFirstChild("DynamicThumbstickFrame")
+			or marcoTactil:FindFirstChild("ThumbstickFrame"))
+		return palanca ~= nil and palanca.Visible
+	end
+
+	function joy.leer()
+		local tg = jugador.PlayerGui:FindFirstChild("TouchGui")
+		local propio = UIS.TouchEnabled and (forzar or not hayDelJuego(tg))
+		base.Visible = propio
+		if propio then
+			if tg and tg.Enabled then tg.Enabled, tocado = false, tg end
+			return vector
+		end
+		devolverTactil()
+		centrar()
+		local v = Vector3.zero
+		if controles then pcall(function() v = controles:GetMoveVector() end) end
+		-- respaldo con teclado en PC
+		if v.Magnitude == 0 and UIS.KeyboardEnabled and not UIS:GetFocusedTextBox() then
+			local function t(k) return UIS:IsKeyDown(Enum.KeyCode[k]) and 1 or 0 end
+			v = Vector3.new(t("D") - t("A"), 0, t("S") - t("W"))
+		end
+		return v
+	end
+
+	function joy.soltar()
+		centrar()
+		devolverTactil()
+	end
+end
+
 ---------------- LÓGICA ----------------
 local function verFiltro()
 	marco.Visible, sepia.Enabled = activa and filtro, activa and filtro
@@ -386,6 +467,7 @@ local function apagar()
 	zoomDir, rollDir = 0, 0
 	subir, bajar, miradas = 0, 0, {}
 	mandos.Visible = false
+	joy.soltar()
 	bActiva.Text = "Cámara: OFF"
 	verFiltro()
 end
@@ -429,8 +511,7 @@ local function encender()
 		camara = obtenerCamara()
 		if humano and humano.Parent then pcall(function() humano:Move(Vector3.zero) end) end
 		camara.CameraType = Enum.CameraType.Scriptable
-		local palanca = Vector3.zero
-		if controles then pcall(function() palanca = controles:GetMoveVector() end) end
+		local palanca = joy.leer()
 		if jugadorObjetivo and jugadorObjetivo.Character and not (objetivo and objetivo:IsDescendantOf(workspace)) then
 			objetivo = jugadorObjetivo.Character
 		end
@@ -512,7 +593,6 @@ local function encender()
 		rec.Visible = os.clock() % 1 < 0.6
 	end)
 end
-
 bActiva.Activated:Connect(function() if activa then apagar() else encender() end end)
 bVista.Activated:Connect(function()
 	tercera = not tercera
@@ -705,6 +785,7 @@ for i, nombre in ipairs(MODOS) do bModos[i] = nuevoBoton("Cam 10: " .. nombre, A
 
 local normales = { bActiva, bVista, bFiltro, bSuave, bDist, bCentrar, bMarcar, bToma, bAim, bDejar, bRecoger, bMonitor }
 local inicioPantallas = 500
+
 local function acomodar()
 	local ancho = math.max(scroll.AbsoluteSize.X, 300)
 	local cols = ancho >= 700 and 4 or 3
@@ -983,7 +1064,7 @@ bDejar.Activated:Connect(function()
 	local cabeza = char and char:FindFirstChild("Head")
 	if not libre or not cabeza then return end
 	local cf = (activa and piezas[1]) and piezas[1].p.CFrame or cabeza.CFrame * CFrame.new(0, 0.5, -3)
-	apagar()
+	if activa then menu.Visible = false end -- sigues en la cámara
 	crear(libre, cf)
 	contar()
 end)
@@ -1225,7 +1306,6 @@ for i, nombre in ipairs({ "Cámara", "Tomas", "Monitores", "Almacén", "Ajustes"
 	tabs[i].TextSize = 13
 end
 scroll.Position, scroll.Size = UDim2.fromOffset(0, 148), UDim2.new(1, 0, 1, -148)
-
 local bGrabar = btn(menu, UDim2.new(), UDim2.new(), "● Grabar todas")
 local bFoto = btn(menu, UDim2.new(), UDim2.new(), "Foto de todas")
 estilo(bGrabar, GRANATE, BLANCO)
@@ -1506,6 +1586,7 @@ local function cerrar()
 	visor.Visible, abrir.Visible, enVivo = false, true, nil
 	menu.Visible = true
 end
+
 ver = function(tabla, i)
 	local toma = tabla[i]
 	parar()
