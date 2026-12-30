@@ -222,6 +222,13 @@ local marca
 local TOMAS = { "Órbita", "Seguimiento", "Frontal", "Travelling", "Heroico",
 	"Cenital", "Grúa", "Primer plano", "Vértigo", "Holandés" }
 
+-- lista de Humanoids al día: así no se recorre todo el mapa cada vez
+local humanoides = {}
+local function anotar(x) if x:IsA("Humanoid") then humanoides[x] = true end end
+workspace.DescendantAdded:Connect(anotar)
+workspace.DescendantRemoving:Connect(function(x) humanoides[x] = nil end)
+for _, x in ipairs(workspace:GetDescendants()) do anotar(x) end
+
 -- solo partes del cuerpo: nunca se engancha a accesorios ni herramientas
 local function raizDe(m)
 	if not m or not m:IsDescendantOf(workspace) then return nil end
@@ -237,8 +244,8 @@ end
 UIS.TouchTapInWorld:Connect(function(punto, enInterfaz)
 	if not marcando or enInterfaz then return end
 	local camara, mejor, cerca = obtenerCamara(), nil, 150
-	for _, h in ipairs(workspace:GetDescendants()) do
-		local m = h:IsA("Humanoid") and h.Parent
+	for h in pairs(humanoides) do
+		local m = h.Parent
 		local r = m and raizDe(m)
 		if r and h.Health > 0 then
 			for _, alto in ipairs({ -2, 0, 2 }) do
@@ -319,13 +326,13 @@ local function calcularToma(n, c, f, t)
 end
 
 -- que la cámara no atraviese paredes, techos ni suelo
+local rayParams = RaycastParams.new()
+rayParams.FilterType = Enum.RaycastFilterType.Exclude
+rayParams.RespectCanCollide = true
 local function sinParedes(mira, pos, personaje)
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.FilterDescendantsInstances = { personaje, jugador.Character, modelo }
-	params.RespectCanCollide = true
+	rayParams.FilterDescendantsInstances = { personaje, jugador.Character, modelo }
 	local v = pos - mira
-	local golpe = workspace:Raycast(mira, v, params)
+	local golpe = workspace:Raycast(mira, v, rayParams)
 	if golpe then return mira + v.Unit * math.max(golpe.Distance - 0.5, 1.5) end
 	return pos
 end
@@ -632,7 +639,6 @@ bModo.Activated:Connect(function()
 	modoAngulo = not modoAngulo
 	bModo.Text = modoAngulo and "Dedo: ÁNGULO" or "Dedo: LENTE"
 end)
-
 function ponerToma(n)
 	toma, tToma = n, 0
 	offA, offH, offD, offZ, offR = 0, 0, 1, 0, 0
@@ -1180,16 +1186,26 @@ local function perseguir(dt)
 end
 
 ---------------- JUGADORES EN LAS PANTALLAS ----------------
+local partesTurno = {}
+local function partesDe(m)
+	local t = partesTurno[m]
+	if not t then
+		t = {}
+		for _, x in ipairs(m:GetDescendants()) do
+			if x:IsA("BasePart") then table.insert(t, x) end
+		end
+		partesTurno[m] = t
+	end
+	return t
+end
+
 local function actualizarGente(n, c, lista)
 	local vistos = {}
 	for _, m in ipairs(lista) do
 		local r = raizDe(m)
 		if r and (r.Position - c.cf.Position).Magnitude < RADIO then
 			local d = personajes[n][m]
-			local originales = {}
-			for _, x in ipairs(m:GetDescendants()) do
-				if x:IsA("BasePart") then table.insert(originales, x) end
-			end
+			local originales = partesDe(m)
 			if not d or d.cuantas ~= #originales then
 				if d then d.copia:Destroy() end
 				d = nil
@@ -1212,7 +1228,10 @@ local function actualizarGente(n, c, lista)
 				personajes[n][m] = d
 			end
 			if d then
-				for original, clon in pairs(d.pares) do clon.CFrame = original.CFrame end
+				for original, clon in pairs(d.pares) do
+					local cf = original.CFrame
+					if clon.CFrame ~= cf then clon.CFrame = cf end
+				end
 				vistos[m] = true
 			end
 		end
@@ -1243,12 +1262,13 @@ local function paso(dt)
 	if relojLista >= 3 then
 		relojLista = 0
 		table.clear(gente)
-		for _, h in ipairs(workspace:GetDescendants()) do
-			if h:IsA("Humanoid") then table.insert(gente, h.Parent) end
+		for h in pairs(humanoides) do
+			if h.Parent then table.insert(gente, h.Parent) end
 		end
 	end
 	if reloj < 0.2 then return end
 	reloj = 0
+	table.clear(partesTurno)
 	local arriba = scroll.AbsolutePosition.Y
 	local abajo = arriba + scroll.AbsoluteSize.Y
 	for n, c in pairs(camaras) do -- solo trabajan las que se ven
@@ -1289,6 +1309,7 @@ function actualizarBucle()
 		if camaras[TOTAL] then camaras[TOTAL].modelo.Parent = nil end
 		for _, c in pairs(camaras) do borrarMapa(c) end
 		table.clear(gente)
+		table.clear(partesTurno)
 	end
 end
 menu:GetPropertyChangedSignal("Visible"):Connect(function() task.defer(actualizarBucle) end)
@@ -1362,7 +1383,6 @@ for i, nombre in ipairs({ "Cámara", "Tomas", "Monitores", "Almacén", "Ajustes"
 	tabs[i].TextSize = 13
 end
 scroll.Position, scroll.Size = UDim2.fromOffset(0, 148), UDim2.new(1, 0, 1, -148)
-
 local bGrabar = btn(menu, UDim2.new(), UDim2.new(), "● Grabar todas")
 local bFoto = btn(menu, UDim2.new(), UDim2.new(), "Foto de todas")
 estilo(bGrabar, GRANATE, BLANCO)
@@ -1483,8 +1503,8 @@ local parar, ver
 local extra = {} -- satélite, para grabarlo
 local function personajes()
 	local t = {}
-	for _, h in ipairs(workspace:GetDescendants()) do
-		if h:IsA("Humanoid") and not h:FindFirstAncestor("Repeticion") then table.insert(t, h.Parent) end
+	for h in pairs(humanoides) do
+		if h.Parent and not h:FindFirstAncestor("Repeticion") then table.insert(t, h.Parent) end
 	end
 	return t
 end
@@ -1532,10 +1552,17 @@ local function cuadro(toma, solo)
 			if r and (r.Position - cf.Position).Magnitude < 250 then cerca = true break end
 		end
 		if cerca then
-			if not toma.actores[m] then toma.actores[m] = copiarActor(m) end
-			for _, x in ipairs(m:GetDescendants()) do
-				local id = x:IsA("BasePart") and x:GetAttribute("gid")
-				if id then f.partes[id] = x.CFrame end
+			if not toma.actores[m] then
+				toma.actores[m] = copiarActor(m)
+				local lista = {}
+				for _, x in ipairs(m:GetDescendants()) do
+					local id = x:IsA("BasePart") and x:GetAttribute("gid")
+					if id then table.insert(lista, { x, id }) end
+				end
+				toma.listas[m] = lista
+			end
+			for _, par in ipairs(toma.listas[m]) do
+				if par[1]:IsDescendantOf(m) then f.partes[par[2]] = par[1].CFrame end
 			end
 		end
 	end
@@ -1557,7 +1584,7 @@ local function nuevaToma()
 		bGrabar.Text = "Deja una cámara primero"
 		return nil
 	end
-	return { gente = personajes(), actores = {}, cuadros = {} }
+	return { gente = personajes(), actores = {}, listas = {}, cuadros = {} }
 end
 
 local flotante = btn(gui, UDim2.new(0.5, -70, 0, 56), UDim2.fromOffset(140, 36), "■ Parar", ROJO)
@@ -1705,11 +1732,12 @@ ver = function(tabla, i)
 			v.haz = haz
 		end
 	end
+	local esconderYa, repaso = {}, 0
 	local function ocultar(x)
 		if not x then return end
-		if x:IsA("BasePart") then x.LocalTransparencyModifier = 1 v.ocultas[x] = true end
+		if x:IsA("BasePart") then table.insert(esconderYa, x) v.ocultas[x] = true end
 		for _, d in ipairs(x:GetDescendants()) do
-			if d:IsA("BasePart") then d.LocalTransparencyModifier = 1 v.ocultas[d] = true end
+			if d:IsA("BasePart") then table.insert(esconderYa, d) v.ocultas[d] = true end
 		end
 	end
 	v.carpeta.Parent = workspace
@@ -1769,21 +1797,20 @@ ver = function(tabla, i)
 			end
 			actor.modelo.Parent = presente and v.carpeta or nil
 		end
-		for _, m in ipairs(reales) do
-			for _, x in ipairs(m:GetDescendants()) do
-				if x:IsA("BasePart") then
-					x.LocalTransparencyModifier = 1
-					v.ocultas[x] = true
-				end
+		repaso -= dt
+		if repaso <= 0 then
+			repaso = 0.5
+			table.clear(esconderYa)
+			for _, m in ipairs(reales) do ocultar(m) end
+			-- cámaras, satélite y rayo de ahora (se ven los grabados)
+			for _, c in pairs(camaras) do ocultar(c.modelo) end
+			if extra.vivos then
+				local sat, haz = extra.vivos()
+				ocultar(sat)
+				ocultar(haz)
 			end
 		end
-		-- cámaras, satélite y rayo grabados; los de ahora se esconden
-		for _, c in pairs(camaras) do ocultar(c.modelo) end
-		if extra.vivos then
-			local sat, haz = extra.vivos()
-			ocultar(sat)
-			ocultar(haz)
-		end
+		for _, x in ipairs(esconderYa) do x.LocalTransparencyModifier = 1 end
 		for n, o in pairs(v.objs) do
 			local cf = a.objs[n]
 			o.modelo.Parent = cf and v.carpeta or nil
@@ -1982,12 +2009,12 @@ local function centroDe(blanco)
 	return blanco.Position + Vector3.new(0, 1, 0)
 end
 
+local libreParams = RaycastParams.new()
+libreParams.FilterType = Enum.RaycastFilterType.Exclude
+libreParams.RespectCanCollide = true
 local function libre(desde, hasta)
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.FilterDescendantsInstances = { objetivo, jugador.Character }
-	params.RespectCanCollide = true
-	return not workspace:Spherecast(desde, 0.4, hasta - desde, params)
+	libreParams.FilterDescendantsInstances = { objetivo, jugador.Character }
+	return not workspace:Spherecast(desde, 0.4, hasta - desde, libreParams)
 end
 
 local function puesto(n, centro)
@@ -1997,7 +2024,9 @@ local function puesto(n, centro)
 end
 
 local function mirar(n, c, pos, centro)
-	c.cf = CFrame.lookAt(pos, centro)
+	local nuevo_cf = CFrame.lookAt(pos, centro)
+	if (nuevo_cf.Position - c.cf.Position).Magnitude < 0.01 and nuevo_cf.LookVector:Dot(c.cf.LookVector) > 0.99999 then return end
+	c.cf = nuevo_cf
 	colocar(c.piezas, c.cf)
 	pantallas[n].lente.CFrame = c.cf * CFrame.new(0, 0, -2.3)
 end
@@ -2167,13 +2196,19 @@ local conexionSat = RunService.Heartbeat:Connect(function(dt)
 			local c = camaras[n]
 			if c and c.persigue then
 				local pos = c.cf.Position
-				local meta = puesto(n, centro)
-				if not libre(pos, meta) then
-					meta = nil
-					for i = #rastro, 1, -1 do
-						if (rastro[i] - pos).Magnitude > 1 and libre(pos, rastro[i]) then meta = rastro[i] break end
+				c.espera = (c.espera or n * 0.01) - dt
+				if c.espera <= 0 then
+					c.espera = 0.1
+					local meta = puesto(n, centro)
+					if not libre(pos, meta) then
+						meta = nil
+						for i = #rastro, 1, -1 do
+							if (rastro[i] - pos).Magnitude > 1 and libre(pos, rastro[i]) then meta = rastro[i] break end
+						end
 					end
+					c.meta = meta
 				end
+				local meta = c.meta
 				if meta and (meta - pos).Magnitude > 0.1 then
 					local d = meta - pos
 					pos += d.Unit * math.min(d.Magnitude, 28 * dt)
@@ -2218,3 +2253,6 @@ gui.Destroying:Connect(function()
 end)
 end)()
 end
+
+
+
