@@ -317,7 +317,6 @@ local function calcularToma(n, c, f, t)
 	pos = mira + CFrame.Angles(0, offA, 0):VectorToWorldSpace(pos - mira) * offD + arriba * offH
 	return pos, mira, math.clamp(fov + offZ, 15, 100), giro + offR
 end
-
 -- que la cámara no atraviese paredes, techos ni suelo
 local function sinParedes(mira, pos, personaje)
 	local params = RaycastParams.new()
@@ -632,7 +631,6 @@ bModo.Activated:Connect(function()
 	modoAngulo = not modoAngulo
 	bModo.Text = modoAngulo and "Dedo: ÁNGULO" or "Dedo: LENTE"
 end)
-
 function ponerToma(n)
 	toma, tToma = n, 0
 	offA, offH, offD, offZ, offR = 0, 0, 1, 0, 0
@@ -979,7 +977,6 @@ local function avanzarMapa(c, cuantas)
 		c.mapa, c.nuevo, c.cola = c.nuevo, nil, nil
 	end
 end
-
 local function borrarMapa(c)
 	if c.mapa then c.mapa:Destroy() end
 	if c.nuevo then c.nuevo:Destroy() end
@@ -1260,7 +1257,8 @@ local function paso(dt)
 			local cambio = c.copiado and ((c.cf.Position - c.copiadoEn).Magnitude > 50 or c.cf.LookVector:Dot(c.miraCopia) < 0.7)
 			if not ocupado and (not c.copiado or cambio) then
 				ocupado = true
-				vista.Ambient = Lighting.OutdoorAmbient:Lerp(Color3.new(1, 1, 1), 0.3)
+				vista.Ambient = Lighting.OutdoorAmbient:Lerp(Color3.new(1, 1, 1), 0.5)
+				vista.LightColor = Color3.new(1, 1, 1)
 				vista.LightDirection = -Lighting:GetSunDirection()
 				prepararMapa(c)
 			end
@@ -1313,7 +1311,6 @@ local function btn(padre, pos, tam, texto, color)
 	b.BackgroundColor3, b.TextWrapped = color or GRIS, true
 	return b
 end
-
 ---------------- ESTILO FORMAL ----------------
 local BLANCO, CLARO = Color3.fromRGB(12, 12, 12), Color3.fromRGB(28, 27, 25) -- BLANCO = letra sobre crema
 local TEXTO, MARINO = Color3.fromRGB(236, 228, 206), Color3.fromRGB(226, 216, 190) -- MARINO = crema
@@ -1664,7 +1661,6 @@ local function cerrar()
 	visor.Visible, abrir.Visible, enVivo = false, true, nil
 	menu.Visible = true
 end
-
 ver = function(tabla, i)
 	local toma = tabla[i]
 	parar()
@@ -1866,7 +1862,7 @@ local function crearBoton(lista, texto)
 	return b
 end
 local bSat = crearBoton(satBot, "Poner satélite")
-local bApuntar = crearBoton(satBot, "Apuntar: OFF")
+local bApuntar = crearBoton(satBot, "Rayo: ON")
 local bEnviar = crearBoton(satBot, "Enviar 9 cámaras")
 local bDur = crearBoton(satBot, "Duración: 60 s")
 
@@ -1882,16 +1878,16 @@ local function crearSatelite(pos)
 	local m = Instance.new("Model")
 	m.Name = "Satelite"
 	local oro, azul = Color3.fromRGB(200, 165, 80), Color3.fromRGB(30, 55, 120)
-	m.PrimaryPart = parte(m, Vector3.new(2, 2, 2.5), oro, Enum.Material.Metal)
+	m.PrimaryPart = parte(m, Vector3.new(3.4, 3.4, 4.2), oro, Enum.Material.Metal)
 	m.PrimaryPart.CFrame = CFrame.new()
 	for _, x in ipairs({ -1, 1 }) do
-		parte(m, Vector3.new(4, 0.15, 1.6), azul).CFrame = CFrame.new(x * 3.4, 0, 0)
-		parte(m, Vector3.new(0.6, 0.2, 0.2), oro).CFrame = CFrame.new(x * 1.2, 0, 0)
+		parte(m, Vector3.new(7, 0.25, 2.8), azul).CFrame = CFrame.new(x * 6, 0, 0)
+		parte(m, Vector3.new(1.1, 0.3, 0.3), oro).CFrame = CFrame.new(x * 2, 0, 0)
 	end
-	local plato = parte(m, Vector3.new(0.3, 1.8, 1.8), Color3.fromRGB(230, 230, 230))
+	local plato = parte(m, Vector3.new(0.5, 3, 3), Color3.fromRGB(230, 230, 230))
 	plato.Shape = Enum.PartType.Cylinder
-	plato.CFrame = CFrame.new(0, -1.4, 0) * CFrame.Angles(0, 0, math.rad(90))
-	parte(m, Vector3.new(0.12, 1.4, 0.12), oro).CFrame = CFrame.new(0, 1.7, 0)
+	plato.CFrame = CFrame.new(0, -2.4, 0) * CFrame.Angles(0, 0, math.rad(90))
+	parte(m, Vector3.new(0.2, 2.4, 0.2), oro).CFrame = CFrame.new(0, 2.9, 0)
 	m:PivotTo(CFrame.new(pos))
 	m.Parent = workspace
 	return m
@@ -1901,7 +1897,7 @@ local function quitarSatelite()
 	if satelite then satelite:Destroy() end
 	if rayo then rayo:Destroy() end
 	satelite, rayo, apuntar = nil, nil, false
-	bSat.Text, bApuntar.Text = "Poner satélite", "Apuntar: OFF"
+	bSat.Text, bApuntar.Text = "Poner satélite", "Rayo: OFF"
 end
 
 local function ponerSatelite()
@@ -1909,8 +1905,10 @@ local function ponerSatelite()
 	local char = jugador.Character
 	local base = raizDe(objetivo) or (char and char:FindFirstChild("HumanoidRootPart"))
 	if not base then return false end
-	satelite = crearSatelite(base.Position + Vector3.new(0, 45, 0))
+	satelite = crearSatelite(base.Position + Vector3.new(0, 55, 0))
 	bSat.Text = "Quitar satélite"
+	apuntar = true -- el rayo sale solo y apunta al marcado
+	bApuntar.Text = "Rayo: ON"
 	return true
 end
 
@@ -1976,7 +1974,7 @@ end)
 bApuntar.Activated:Connect(function()
 	if not apuntar and not raizDe(objetivo) then bApuntar.Text = "Marca primero" return end
 	apuntar = not apuntar and ponerSatelite()
-	bApuntar.Text = apuntar and "Apuntar: ON" or "Apuntar: OFF"
+	bApuntar.Text = apuntar and "Rayo: ON" or "Rayo: OFF"
 end)
 bDur.Activated:Connect(function()
 	iDur = iDur % #DURACIONES + 1
@@ -2002,6 +2000,10 @@ local conexionSat = RunService.Heartbeat:Connect(function(dt)
 		objetivo = jugadorObjetivo.Character
 	end
 	local blanco = raizDe(objetivo)
+	if not satelite and not rayo and not next(solos) then
+		reloj = 0
+		return
+	end
 	if rayo then rayo.Transparency = 1 end
 	if blanco then
 		local centro = centroDe(blanco)
@@ -2012,9 +2014,6 @@ local conexionSat = RunService.Heartbeat:Connect(function(dt)
 			if #rastro > 60 then table.remove(rastro, 1) end
 		end
 		if satelite then
-			local arriba = centro + Vector3.new(0, 45, 0)
-			local actual = satelite:GetPivot().Position
-			satelite:PivotTo(CFrame.new(actual:Lerp(arriba, 1 - math.exp(-3 * dt))))
 			if apuntar then
 				if not rayo then
 					rayo = parte(workspace, Vector3.one, Color3.new(1, 1, 1), Enum.Material.Neon)
