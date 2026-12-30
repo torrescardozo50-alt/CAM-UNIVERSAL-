@@ -316,7 +316,22 @@ local function sinParedes(mira, pos, personaje)
 	if golpe then return mira + v.Unit * math.max(golpe.Distance - 0.5, 1.5) end
 	return pos
 end
+
+---------------- LIMPIAR PANTALLA ----------------
+local StarterGui = game:GetService("StarterGui")
+local Prompts = game:GetService("ProximityPromptService")
+local coreAntes, ocultos = {}, {}
+local conexionNueva, promptsAntes = nil, true
+
+-- esconde las interfaces del juego, menos la nuestra y el joystick
+local function esconder(g)
+	if g == gui or g.Name == "TouchGui" or ocultos[g] or not g:IsA("ScreenGui") then return end
+	local info = { antes = g.Enabled }
+	g.Enabled = false
+	info.conexion = g:GetPropertyChangedSignal("Enabled"):Connect(function()
+		if g.Enabled then g.Enabled = false end
 	end)
+	ocultos[g] = info
 end
 
 local function limpiarPantalla()
@@ -609,8 +624,18 @@ bQuitar.Activated:Connect(function()
 end)
 
 local function mantener(b, poner)
-	b.InputBegan:Connect(function(i) if esToque(i) then poner(1) end end)
-	b.InputEnded:Connect(function(i) if esToque(i) then poner(0) end end)
+	local toque
+	b.InputBegan:Connect(function(i)
+		if esToque(i) then toque = i poner(1) end
+	end)
+	-- se escucha en UIS: así también suelta si el dedo se sale del botón
+	UIS.InputEnded:Connect(function(i)
+		if toque and (i == toque or (toque.UserInputType == Enum.UserInputType.MouseButton1
+			and i.UserInputType == Enum.UserInputType.MouseButton1)) then
+			toque = nil
+			poner(0)
+		end
+	end)
 end
 mantener(bSubir, function(v) subir = v end)
 mantener(bBajar, function(v) bajar = v end)
@@ -680,7 +705,6 @@ for i, nombre in ipairs(MODOS) do bModos[i] = nuevoBoton("Cam 10: " .. nombre, A
 
 local normales = { bActiva, bVista, bFiltro, bSuave, bDist, bCentrar, bMarcar, bToma, bAim, bDejar, bRecoger, bMonitor }
 local inicioPantallas = 500
-
 local function acomodar()
 	local ancho = math.max(scroll.AbsoluteSize.X, 300)
 	local cols = ancho >= 700 and 4 or 3
@@ -1482,7 +1506,6 @@ local function cerrar()
 	visor.Visible, abrir.Visible, enVivo = false, true, nil
 	menu.Visible = true
 end
-
 ver = function(tabla, i)
 	local toma = tabla[i]
 	parar()
