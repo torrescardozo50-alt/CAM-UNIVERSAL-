@@ -569,6 +569,7 @@ local function encender()
 			end
 		end
 		if marca then marca.Adornee, marca.Enabled = blanco, not (enToma or aim) end
+
 		local t = suave and 1 - math.exp(-6 * dt) or 1
 		local meta = CFrame.fromEulerAnglesYXZ(pitch, yaw, inclinar)
 		if enToma and antes then
@@ -605,7 +606,6 @@ local function encender()
 		rec.Visible = os.clock() % 1 < 0.6
 	end)
 end
-
 bActiva.Activated:Connect(function() if activa then apagar() else encender() end end)
 bVista.Activated:Connect(function()
 	tercera = not tercera
@@ -885,6 +885,7 @@ for n = 1, TOTAL do
 	nombre.BackgroundTransparency = 0.4
 	pantallas[n] = { marco = m, vista = vista, lente = lente, nombre = nombre }
 end
+
 menu:GetPropertyChangedSignal("Visible"):Connect(function()
 	task.defer(function()
 		fondo.Visible = menu.Visible
@@ -902,7 +903,7 @@ bMonitor.Activated:Connect(function()
 	scroll.CanvasPosition = Vector2.new(0, inicioPantallas - 6)
 end)
 ---------------- PARTE 4 de 4: LAS 10 CÁMARAS (pegar debajo de la PARTE 3) ----------------
-local RADIO, MAX_PIEZAS = 150, 400 -- más piezas = más detalle, pero más lag
+local RADIO, MAX_PIEZAS = 220, 350 -- más piezas = más detalle, pero más lag
 local gente, actualizarBucle = {}, nil
 
 local function contar()
@@ -929,30 +930,60 @@ local function limpiar(copia)
 	end
 end
 
-local function copiarMapa(punto, mundo)
+-- solo copia lo que la cámara ve, primero lo que más se nota
+local function prepararMapa(c)
 	local params = OverlapParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = gente
-	local partes = workspace:GetPartBoundsInRadius(punto, RADIO, params)
-	table.sort(partes, function(a, b)
-		return (a.Position - punto).Magnitude - a.Size.Magnitude / 2 < (b.Position - punto).Magnitude - b.Size.Magnitude / 2
-	end)
-	local total = 0
-	for _, p in ipairs(partes) do
-		if total >= MAX_PIEZAS then break end
+	local pos, mira = c.cf.Position, c.cf.LookVector
+	local lista = {}
+	for _, p in ipairs(workspace:GetPartBoundsInRadius(pos, RADIO, params)) do
 		if p.Transparency < 1 and not p:IsA("Terrain") then
+			local d = p.Position - pos
+			local dist, r = d.Magnitude, p.Size.Magnitude / 2
+			if dist < r + 12 or d.Unit:Dot(mira) > 0.45 - r / dist then
+				table.insert(lista, { p = p, peso = r / math.max(dist - r * 0.5, 1) })
+			end
+		end
+	end
+	table.sort(lista, function(a, b) return a.peso > b.peso end)
+	if c.nuevo then c.nuevo:Destroy() end
+	c.nuevo = Instance.new("Model")
+	c.nuevo.Parent = c.mundo
+	c.cola, c.i, c.total = lista, 1, 0
+	c.copiado, c.copiadoEn, c.miraCopia = true, pos, mira
+end
+-- copia poco a poco para que no se trabe
+local function avanzarMapa(c, cuantas)
+	while cuantas > 0 and c.i <= #c.cola and c.total < MAX_PIEZAS do
+		local p = c.cola[c.i].p
+		c.i += 1
+		cuantas -= 1
+		if p.Parent then
 			local antes = p.Archivable
 			p.Archivable = true
 			local copia = p:Clone()
 			p.Archivable = antes
-			for _, hijo in ipairs(copia:GetChildren()) do
-				if not (hijo:IsA("DataModelMesh") or hijo:IsA("Decal") or hijo:IsA("SurfaceAppearance")) then hijo:Destroy() end
+			if copia then
+				for _, hijo in ipairs(copia:GetChildren()) do
+					if not (hijo:IsA("DataModelMesh") or hijo:IsA("Decal") or hijo:IsA("SurfaceAppearance")) then hijo:Destroy() end
+				end
+				copia.Anchored = true
+				copia.Parent = c.nuevo
+				c.total += 1
 			end
-			copia.Anchored = true
-			copia.Parent = mundo
-			total += 1
 		end
 	end
+	if c.i > #c.cola or c.total >= MAX_PIEZAS then
+		if c.mapa then c.mapa:Destroy() end
+		c.mapa, c.nuevo, c.cola = c.nuevo, nil, nil
+	end
+end
+
+local function borrarMapa(c)
+	if c.mapa then c.mapa:Destroy() end
+	if c.nuevo then c.nuevo:Destroy() end
+	c.mapa, c.nuevo, c.cola, c.copiado = nil, nil, nil, false
 end
 
 ---------------- VER EN VIVO (cámaras 1-9 se pueden mover) ----------------
@@ -1146,11 +1177,6 @@ local function perseguir(dt)
 	colocar(c.piezas, c.cf)
 	pantallas[TOTAL].lente.CFrame = c.cf * CFrame.new(0, 0, -2.3)
 	pantallas[TOTAL].nombre.Text = "● CAM 10 → " .. objetivo.Name
-	if c.copiado and (suavePos - c.copiadoEn).Magnitude > 80 then
-		c.copiado, c.copiadoEn = false, suavePos
-		c.mundo:ClearAllChildren()
-		personajes[TOTAL] = {}
-	end
 end
 
 ---------------- JUGADORES EN LAS PANTALLAS ----------------
@@ -1204,6 +1230,14 @@ local reloj, relojLista = 0, 3
 local function paso(dt)
 	perseguir(dt)
 	if not menu.Visible then return end
+	local ocupado = false
+	for _, c in pairs(camaras) do
+		if c.cola then
+			avanzarMapa(c, 15)
+			ocupado = true
+			break
+		end
+	end
 	reloj += dt
 	relojLista += dt
 	if relojLista >= 3 then
@@ -1215,20 +1249,28 @@ local function paso(dt)
 	end
 	if reloj < 0.2 then return end
 	reloj = 0
-	local alto, yaCopio = gui.AbsoluteSize.Y, false
+	local arriba = scroll.AbsolutePosition.Y
+	local abajo = arriba + scroll.AbsoluteSize.Y
 	for n, c in pairs(camaras) do -- solo trabajan las que se ven
 		local m = pantallas[n].marco
-		local seVe = m.AbsolutePosition.Y < alto and m.AbsolutePosition.Y + m.AbsoluteSize.Y > 0
-		pantallas[n].vista.Visible = seVe
+		local seVe = m.Visible and m.AbsolutePosition.Y < abajo and m.AbsolutePosition.Y + m.AbsoluteSize.Y > arriba
+		local vista = pantallas[n].vista
+		vista.Visible = seVe
 		if seVe then
-			if not c.copiado and not yaCopio then -- un mapa a la vez, sin tirones
-				c.copiado, yaCopio = true, true
-				copiarMapa(c.cf.Position, c.mundo)
+			local cambio = c.copiado and ((c.cf.Position - c.copiadoEn).Magnitude > 50 or c.cf.LookVector:Dot(c.miraCopia) < 0.7)
+			if not ocupado and (not c.copiado or cambio) then
+				ocupado = true
+				vista.Ambient = Lighting.OutdoorAmbient:Lerp(Color3.new(1, 1, 1), 0.3)
+				vista.LightDirection = -Lighting:GetSunDirection()
+				prepararMapa(c)
 			end
 			actualizarGente(n, c, gente)
+		elseif c.copiado then
+			borrarMapa(c)
 		end
 	end
 end
+
 -- con el menú cerrado no corre nada
 function actualizarBucle()
 	local hace_falta = menu.Visible or enVivo == TOTAL
@@ -1244,6 +1286,7 @@ function actualizarBucle()
 			personajes[n] = {}
 		end
 		if camaras[TOTAL] then camaras[TOTAL].modelo.Parent = nil end
+		for _, c in pairs(camaras) do borrarMapa(c) end
 		table.clear(gente)
 	end
 end
@@ -1417,16 +1460,17 @@ acomodar = function()
 		titulo(sSalir)
 		fila({ bQuitar }, 1, 46)
 	end
-	local h = math.floor((mitad - 8) * 9 / 16)
+	local ancha = math.min(ancho - 24, 560)
+	local h = math.floor(ancha * 9 / 16)
 	for n, p in ipairs(pantallas) do -- fuera de la vista si no es su pestaña
 		p.marco.Visible = pestana == 3
 		p.marco.Position = pestana == 3
-			and UDim2.fromOffset(12 + ((n - 1) % 2) * mitad, y + math.floor((n - 1) / 2) * (h + 10))
+			and UDim2.fromOffset((ancho - ancha) / 2, y + (n - 1) * (h + 10))
 			or UDim2.fromOffset(0, -5000)
-		p.marco.Size = UDim2.fromOffset(mitad - 8, h)
+		p.marco.Size = UDim2.fromOffset(ancha, h)
 	end
 	menu.Position, menu.Size = UDim2.new(), UDim2.fromOffset(ancho, y)
-	scroll.CanvasSize = UDim2.fromOffset(0, y + (pestana == 3 and 5 * (h + 10) or 0) + 20)
+	scroll.CanvasSize = UDim2.fromOffset(0, y + (pestana == 3 and #pantallas * (h + 10) or 0) + 20)
 	for i, t in ipairs(tabs) do
 		estilo(t, i == pestana and MARINO or CLARO, i == pestana and BLANCO or TEXTO)
 	end
@@ -1435,7 +1479,7 @@ end
 ---------------- GRABAR ----------------
 local parar, ver
 
-local copiasPantalla = personajes
+local extra = {} -- satélite, para grabarlo
 local function personajes()
 	local t = {}
 	for _, h in ipairs(workspace:GetDescendants()) do
@@ -1493,6 +1537,16 @@ local function cuadro(toma, solo)
 				if id then f.partes[id] = x.CFrame end
 			end
 		end
+	end
+	-- dónde estaba cada cosa en este instante
+	f.objs = {}
+	for n, c in pairs(camaras) do f.objs[n] = c.cf end
+	if enVivo and camaras[enVivo] then f.objs[enVivo] = obtenerCamara().CFrame * CFrame.new(0, 0, 2.3) end
+	if activa and piezas[1] and piezas[1].p.Parent then f.objs[0] = piezas[1].p.CFrame end
+	if extra.vivos then
+		local sat, haz = extra.vivos()
+		if sat then f.sat = sat:GetPivot() end
+		if haz and haz.Transparency < 1 then f.haz, f.hazTam = haz.CFrame, haz.Size end
 	end
 	table.insert(toma.cuadros, f)
 end
@@ -1626,6 +1680,36 @@ ver = function(tabla, i)
 		end
 		table.insert(v.actores, { modelo = c, partes = partes })
 	end
+	v.objs = {}
+	for _, f in ipairs(toma.cuadros) do
+		for n in pairs(f.objs) do
+			if not v.objs[n] then
+				local antesM, antesP = modelo, piezas
+				crearModelo()
+				v.objs[n] = { modelo = modelo, piezas = piezas }
+				modelo.Parent = v.carpeta
+				modelo, piezas = antesM, antesP
+			end
+		end
+		if f.sat and not v.sat then
+			v.sat = extra.crearSatelite(f.sat.Position)
+			v.sat.Parent = v.carpeta
+		end
+		if f.haz and not v.haz then
+			local haz = Instance.new("Part")
+			haz.Material, haz.Color, haz.Transparency = Enum.Material.Neon, Color3.new(1, 1, 1), 1
+			haz.Anchored, haz.CanCollide, haz.CanTouch, haz.CanQuery, haz.CastShadow = true, false, false, false, false
+			haz.Parent = v.carpeta
+			v.haz = haz
+		end
+	end
+	local function ocultar(x)
+		if not x then return end
+		if x:IsA("BasePart") then x.LocalTransparencyModifier = 1 v.ocultas[x] = true end
+		for _, d in ipairs(x:GetDescendants()) do
+			if d:IsA("BasePart") then d.LocalTransparencyModifier = 1 v.ocultas[d] = true end
+		end
+	end
 	v.carpeta.Parent = workspace
 	local reales = personajes()
 	for _, m in ipairs(reales) do
@@ -1689,6 +1773,29 @@ ver = function(tabla, i)
 					x.LocalTransparencyModifier = 1
 					v.ocultas[x] = true
 				end
+			end
+		end
+		-- cámaras, satélite y rayo grabados; los de ahora se esconden
+		for _, c in pairs(camaras) do ocultar(c.modelo) end
+		if extra.vivos then
+			local sat, haz = extra.vivos()
+			ocultar(sat)
+			ocultar(haz)
+		end
+		for n, o in pairs(v.objs) do
+			local cf = a.objs[n]
+			o.modelo.Parent = cf and v.carpeta or nil
+			if cf then colocar(o.piezas, cf:Lerp(b.objs[n] or cf, t)) end
+		end
+		if v.sat then
+			v.sat.Parent = a.sat and v.carpeta or nil
+			if a.sat then v.sat:PivotTo(a.sat:Lerp(b.sat or a.sat, t)) end
+		end
+		if v.haz then
+			v.haz.Transparency = a.haz and 0.2 or 1
+			if a.haz then
+				v.haz.CFrame = a.haz:Lerp(b.haz or a.haz, t)
+				v.haz.Size = a.hazTam:Lerp(b.hazTam or a.hazTam, t)
 			end
 		end
 		if marca then marca.Enabled = false end
@@ -1829,11 +1936,6 @@ local function mirar(n, c, pos, centro)
 	c.cf = CFrame.lookAt(pos, centro)
 	colocar(c.piezas, c.cf)
 	pantallas[n].lente.CFrame = c.cf * CFrame.new(0, 0, -2.3)
-	if c.copiado and (pos - c.copiadoEn).Magnitude > 80 then
-		c.copiado, c.copiadoEn = false, pos
-		c.mundo:ClearAllChildren()
-		copiasPantalla[n] = {}
-	end
 end
 
 local function textoSolo(n)
@@ -1864,6 +1966,9 @@ for n = 1, FIJAS do
 		textoSolo(n)
 	end)
 end
+
+extra.crearSatelite = crearSatelite
+extra.vivos = function() return satelite, rayo end
 
 bSat.Activated:Connect(function()
 	if satelite then quitarSatelite() else ponerSatelite() end
