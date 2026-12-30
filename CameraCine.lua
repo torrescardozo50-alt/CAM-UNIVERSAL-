@@ -2127,6 +2127,36 @@ gui.Destroying:Connect(function()
 	if ficha then ficha:Destroy() end
 end)
 
+local function compuerta() -- se abre bajo el satélite y devuelve el punto de salida
+	if not satelite then return nil end
+	local e = satelite:GetScale()
+	local w = math.max(e, 0.25)
+	local boca = satelite:GetPivot().Position - Vector3.new(0, 10.5 * e, 0)
+	local Tween = game:GetService("TweenService")
+	local function plancha(tam, color, x)
+		local p = Instance.new("Part")
+		p.Size, p.Color, p.Material = tam, color, Enum.Material.SmoothPlastic
+		p.Anchored, p.CanCollide, p.CanTouch, p.CanQuery, p.CastShadow = true, false, false, false, false
+		p.CFrame, p.Parent = CFrame.new(boca + Vector3.new(x, 0, 0)), workspace
+		return p
+	end
+	local hueco = plancha(Vector3.new(5.6, 0.1, 5.6) * w, Color3.fromRGB(255, 240, 180), 0)
+	hueco.Material = Enum.Material.Neon
+	hueco.CFrame = CFrame.new(boca + Vector3.new(0, 0.25 * w, 0))
+	for _, x in ipairs({ -1, 1 }) do
+		local puerta = plancha(Vector3.new(3, 0.3, 6) * w, TINTA, x * 1.5 * w)
+		local cerrada = puerta.CFrame
+		Tween:Create(puerta, TweenInfo.new(0.6), { CFrame = cerrada + Vector3.new(x * 3.2 * w, 0, 0) }):Play()
+		task.delay(3.2, function()
+			Tween:Create(puerta, TweenInfo.new(0.6), { CFrame = cerrada }):Play()
+			task.wait(0.7)
+			puerta:Destroy()
+		end)
+	end
+	task.delay(3.8, function() hueco:Destroy() end)
+	return boca
+end
+extra.compuerta = compuerta
 extra.crearSatelite = crearSatelite
 extra.vivos = function() return satelite, rayo end
 
@@ -2148,11 +2178,16 @@ bEnviar.Activated:Connect(function()
 	bEnviar.Text = "Enviar 9 cámaras"
 	local centro = centroDe(blanco)
 	rastro = { centro }
+	local char = jugador.Character
+	local yo = char and char:FindFirstChild("HumanoidRootPart")
+	local boca = compuerta() or (yo and yo.Position + Vector3.new(0, 8, 0)) or centro + Vector3.new(0, 8, 0)
 	for n = 1, FIJAS do
 		quitar(n)
 		local pos = puesto(n, centro)
 		local c = crear(n, CFrame.lookAt(pos, centro))
 		c.persigue = true
+		c.vuelo = { desde = boca, t = -(0.6 + n * 0.15) } -- salen una por una
+		mirar(n, c, boca, centro)
 	end
 	contar()
 end)
@@ -2162,6 +2197,19 @@ local conexionSat = RunService.Heartbeat:Connect(function(dt)
 		objetivo = jugadorObjetivo.Character
 	end
 	local blanco = raizDe(objetivo)
+	if blanco then
+		for n = 1, FIJAS do
+			local c = camaras[n]
+			if c and c.vuelo then
+				local v, centro = c.vuelo, centroDe(blanco)
+				v.t += dt
+				local a = math.clamp(v.t / 1.4, 0, 1)
+				local pos = v.desde:Lerp(puesto(n, centro), a * a * (3 - 2 * a)) + Vector3.new(0, math.sin(a * math.pi) * 5, 0)
+				mirar(n, c, pos, centro)
+				if a >= 1 then c.vuelo = nil end
+			end
+		end
+	end
 	local persiguen = false
 	for n = 1, FIJAS do
 		if camaras[n] and camaras[n].persigue then persiguen = true break end
@@ -2195,7 +2243,7 @@ local conexionSat = RunService.Heartbeat:Connect(function(dt)
 		end
 		for n = 1, FIJAS do
 			local c = camaras[n]
-			if c and c.persigue then
+			if c and c.persigue and not c.vuelo then
 				local pos = c.cf.Position
 				-- 3 segundos sin ver al objetivo por una pared: se teletransporta
 				c.ciega = libre(pos, centro) and 0 or (c.ciega or 0) + dt
@@ -2340,18 +2388,23 @@ local function crearRobot(pos, nombre)
 	r.cabeza = pz(Vector3.new(2.4, 1.8, 1.4), NEG, CFrame.new(0, 4.25, 0), nil, "torso")
 	r.tv = pz(Vector3.new(2.1, 1.5, 0.05), GRI, CFrame.new(0, 4.25, -0.73), nil, "torso")
 
-	-- pantalla: se dibuja encima de la tele, igual que los Monitores
-	local marcoTV = nuevo("Frame", gui, UDim2.new(), UDim2.fromOffset(100, 70))
-	marcoTV.Visible = false
-	local v = nuevo("ViewportFrame", marcoTV, UDim2.new(), UDim2.fromScale(1, 1))
-	v.BackgroundColor3 = Color3.fromRGB(150, 190, 220)
+	-- pantalla: va DENTRO del televisor y se mueve con él
+	local sg = Instance.new("SurfaceGui")
+	sg.Name, sg.ResetOnSpawn, sg.Adornee, sg.Face = "TeleRobot", false, r.tv, Enum.NormalId.Front
+	sg.SizingMode, sg.CanvasSize, sg.LightInfluence = Enum.SurfaceGuiSizingMode.FixedSize, Vector2.new(280, 200), 0
+	sg.Enabled = pantallasOn
+	local cielo = nuevo("Frame", sg, UDim2.new(), UDim2.fromScale(1, 1))
+	cielo.BackgroundColor3 = Color3.fromRGB(150, 190, 220)
+	local v = nuevo("ViewportFrame", cielo, UDim2.new(), UDim2.fromScale(1, 1))
+	v.BackgroundTransparency = 1
 	v.Ambient, v.LightColor = Color3.fromRGB(180, 180, 180), Color3.new(1, 1, 1)
 	local mundo = Instance.new("WorldModel", v)
 	local lente = Instance.new("Camera", v)
 	v.CurrentCamera = lente
-	local titulo = nuevo("TextLabel", marcoTV, UDim2.new(), UDim2.new(1, 0, 0, 16), "")
-	titulo.BackgroundTransparency, titulo.TextSize, titulo.ZIndex = 0.4, 11, 2
-	r.marcoTV, r.vista, r.mundo, r.lente, r.titulo, r.nombre = marcoTV, v, mundo, lente, titulo, nombre
+	local titulo = nuevo("TextLabel", cielo, UDim2.new(), UDim2.new(1, 0, 0, 24), "")
+	titulo.BackgroundTransparency, titulo.TextSize = 0.4, 16
+	sg.Parent = jugador.PlayerGui
+	r.sg, r.fondoTV, r.vista, r.mundo, r.lente, r.titulo, r.nombre = sg, cielo, v, mundo, lente, titulo, nombre
 	return r
 end
 
@@ -2370,9 +2423,7 @@ local function mover(r, meta, mirarA, sentar, dt)
 	local antes = r.pos
 	local delta = plano - r.pos
 	local paso = math.min(delta.Magnitude, 20 * dt)
-	if delta.Magnitude > 80 then
-		r.pos = plano
-	elseif delta.Magnitude > 0.05 then
+	if delta.Magnitude > 0.05 then
 		r.pos += delta.Unit * paso
 	end
 	local avance = (r.pos - antes) * Vector3.new(1, 0, 1)
@@ -2423,6 +2474,7 @@ local function copiarMapa(r, ojo)
 		if n >= 90 then break end
 		if p.Transparency < 1 and not p:IsA("Terrain") then
 			local c = copiar(p)
+			if not c then continue end
 			for _, h in ipairs(c:GetChildren()) do
 				if not (h:IsA("DataModelMesh") or h:IsA("Decal")) then h:Destroy() end
 			end
@@ -2460,11 +2512,19 @@ end
 
 local function filmar(pantalla, otro) -- la pantalla muestra lo que ve el otro
 	local ojo = (otro.base * CFrame.new(0, (4.25 - 0.8 * otro.sentado) * esc, -0.9 * esc)).Position
-	pantalla.lente.CFrame = CFrame.lookAt(ojo, ojo + otro.base.LookVector)
+	local foco = otro.foco
+	if not foco or (foco - ojo).Magnitude < 1 then foco = ojo + otro.base.LookVector end
+	pantalla.lente.CFrame = CFrame.lookAt(ojo, foco)
 	pantalla.titulo.Text = "● " .. otro.nombre
 	if not pantalla.centro or (ojo - pantalla.centro).Magnitude > 20 then copiarMapa(pantalla, ojo) end
 	local n, vistos = 0, {}
-	for _, m in ipairs(gente) do
+	local orden = table.clone(gente)
+	local function lejania(m)
+		local p = m:FindFirstChild("HumanoidRootPart")
+		return p and (p.Position - foco).Magnitude or math.huge
+	end
+	table.sort(orden, function(a, b) return lejania(a) < lejania(b) end)
+	for _, m in ipairs(orden) do
 		local raizM = m:FindFirstChild("HumanoidRootPart")
 		if n < 3 and raizM and (raizM.Position - ojo).Magnitude < 40 then
 			local a = actor(pantalla, m)
@@ -2500,35 +2560,19 @@ local function buscar()
 	return mejor
 end
 
+local mayor = nuevo("Frame", gui, UDim2.new(), UDim2.fromOffset(300, 214))
+mayor.BackgroundColor3, mayor.Visible = Color3.fromRGB(150, 190, 220), false
+
 local function cerrarGrande()
-	grande = nil
+	if grande then grande.vista.Parent = grande.fondoTV end
+	grande, mayor.Visible = nil, false
 end
 
-local function ponerTeles() -- coloca cada imagen sobre su tele
-	local camara = workspace.CurrentCamera
-	for _, r in ipairs(robots) do
-		local m, ver = r.marcoTV, false
-		if not menu.Visible and r.base then
-			if grande == r then
-				local p, visible = camara:WorldToViewportPoint(r.cabeza.Position + UP * 1.2 * esc)
-				if visible then
-					m.Size, m.Position = UDim2.fromOffset(300, 200), UDim2.fromOffset(p.X - 150, p.Y - 205)
-					ver = true
-				end
-			elseif pantallasOn then
-				local cf = r.tv.CFrame
-				local p, visible = camara:WorldToViewportPoint(cf.Position)
-				local hacia = camara.CFrame.Position - cf.Position
-				if visible and hacia.Magnitude < 60 and cf.LookVector:Dot(hacia) > 0 and not r.tapada then
-					local alto = math.abs(camara:WorldToViewportPoint(cf.Position + cf.UpVector * 0.75 * esc).Y - p.Y) * 2
-					local anchoTV = alto * 1.4
-					m.Size, m.Position = UDim2.fromOffset(anchoTV, alto), UDim2.fromOffset(p.X - anchoTV / 2, p.Y - alto / 2)
-					ver = true
-				end
-			end
-		end
-		m.Visible = ver
-	end
+local function ponerTeles() -- solo la vista grande (al tocar la cabeza)
+	if not grande then return end
+	local p, visible = workspace.CurrentCamera:WorldToViewportPoint(grande.cabeza.Position + UP * 1.2 * esc)
+	mayor.Visible = visible and not menu.Visible
+	mayor.Position = UDim2.fromOffset(p.X - 150, p.Y - 220)
 end
 
 local function paso(dt)
@@ -2583,18 +2627,42 @@ local function paso(dt)
 		suelo(explorador, destino)
 		suelo(amigo, junto)
 	end
-	mover(explorador, destino, mirar, false, dt)
-	mover(amigo, junto, not caminas and yo.Position or nil, not caminas and (amigo.pos - junto).Magnitude < 2, dt)
+	explorador.foco = raizM and raizM.Position
+	amigo.foco = yo.Position
+	local function llevar(r, meta, mirarA, sentar, centroMeta)
+		if r.salida then -- animación de salida
+			local v = r.salida
+			v.t += dt
+			local a = math.clamp(v.t / v.dur, 0, 1)
+			local final = Vector3.new(meta.X, r.piso or meta.Y, meta.Z)
+			local piso = r.piso
+			r.pos = v.desde:Lerp(final, a * a * (3 - 2 * a))
+			r.piso = r.pos.Y
+			r.mira = CFrame.Angles(0, (1 - a) * math.pi * 4, 0):VectorToWorldSpace(Vector3.zAxis)
+			mover(r, r.pos, nil, false, dt)
+			r.piso = piso
+			if a >= 1 then r.salida = nil end
+			return
+		end
+		-- más de 3 segundos lejos: se teletransporta
+		local lejos = ((r.pos - centroMeta) * Vector3.new(1, 0, 1)).Magnitude > 14
+		r.lejos = lejos and (r.lejos or 0) + dt or 0
+		if r.lejos > 3 then
+			suelo(r, meta)
+			r.pos, r.lejos = Vector3.new(meta.X, r.piso or meta.Y, meta.Z), 0
+		end
+		mover(r, meta, mirarA, sentar, dt)
+	end
+	llevar(explorador, destino, mirar, false, raizM and raizM.Position or yo.Position)
+	llevar(amigo, junto, yo.Position, not caminas and (amigo.pos - junto).Magnitude < 2, yo.Position)
 
 	if relojVista >= 0.15 and (pantallasOn or grande) then
 		relojVista = 0
 		local ojo = workspace.CurrentCamera.CFrame.Position
-		for i, r in ipairs(robots) do -- solo trabaja si la estás mirando de cerca
-			local golpe = workspace:Raycast(ojo, r.tv.Position - ojo)
-			r.tapada = golpe ~= nil and golpe.Instance.Transparency < 0.5
-				and not (char and golpe.Instance:IsDescendantOf(char))
-			if grande == r or (pantallasOn and (r.pos - ojo).Magnitude < 60) then
-				filmar(r, robots[3 - i])
+		for i, r in ipairs(robots) do -- solo trabaja si estás cerca
+			if grande == r or (pantallasOn and (r.pos - ojo).Magnitude < 90) then
+				local bien, fallo = pcall(filmar, r, robots[3 - i])
+				if not bien then warn("Tele del robot: " .. tostring(fallo)) end
 			end
 		end
 	end
@@ -2605,7 +2673,7 @@ local function apagarRobots()
 	cerrarGrande()
 	if conexion then conexion:Disconnect() conexion = nil end
 	for _, r in ipairs(robots) do
-		r.marcoTV:Destroy()
+		r.sg:Destroy()
 		actores[r] = nil
 	end
 	RunService:UnbindFromRenderStep("RobotsTV")
@@ -2623,12 +2691,22 @@ local function encenderRobots()
 	carpeta = Instance.new("Folder")
 	carpeta.Name = "Repeticion" -- así las grabaciones no los confunden con personas
 	carpeta.Parent = workspace
+	local boca = extra.compuerta and extra.compuerta() -- salen del satélite
 	for i, nombre in ipairs({ "Explorador", "Compañero" }) do
 		local r = crearRobot(yo.Position + Vector3.new(i * 4 - 6, -3, 0), nombre)
 		r.piso = yo.Position.Y - 3
 		actores[r] = {}
 		robots[i] = r
+		if boca then
+			r.salida = { desde = boca, t = -(0.3 + i * 0.6), dur = 2.2 }
+		else -- sin satélite: brotan del suelo a tu lado
+			r.salida = { desde = r.pos - UP * 7, t = -(i * 0.3), dur = 1.2 }
+		end
+		r.pos = r.salida.desde
+		local piso = r.piso
+		r.piso = r.pos.Y
 		mover(r, r.pos, nil, false, 0)
+		r.piso = piso
 	end
 	relojGente, activos = 9, true
 	conexion = RunService.Heartbeat:Connect(paso)
@@ -2639,6 +2717,7 @@ end
 bOn.Activated:Connect(function() if activos then apagarRobots() else encenderRobots() end end)
 bPant.Activated:Connect(function()
 	pantallasOn = not pantallasOn
+	for _, rob in ipairs(robots) do rob.sg.Enabled = pantallasOn end
 	bPant.Text = pantallasOn and "Videollamada: ON" or "Videollamada: OFF"
 end)
 bOtro.Activated:Connect(function()
@@ -2652,7 +2731,12 @@ local toque = UIS.TouchTapInWorld:Connect(function(punto, enInterfaz)
 	for _, r in ipairs(robots) do
 		local p, visible = camara:WorldToViewportPoint(r.cabeza.Position)
 		if visible and (Vector2.new(p.X, p.Y) - punto).Magnitude < math.clamp(900 * esc / p.Z, 30, 140) then
-			if grande == r then grande = nil else grande = r end
+			local mismo = grande == r
+			cerrarGrande()
+			if not mismo then
+				grande = r
+				r.vista.Parent = mayor
+			end
 			return
 		end
 	end
@@ -2666,6 +2750,18 @@ bTam.Activated:Connect(function()
 		for i, p in ipairs(r.partes) do p.Size = r.piezas[i].tam * esc end
 	end
 end)
+
+---------------- EL CHAT SE QUEDA (solo se limpia al ver videos y fotos) ----------------
+local ocultarTodo = ocultarRoblox
+ocultarRoblox = function()
+	if enVivo == 99 then ocultarTodo() return end
+	mostrarRoblox()
+	game:GetService("GuiService").TouchControlsEnabled = enVivo == nil
+end
+limpiarPantalla = function() mostrarRoblox() end
+devolverPantalla = function()
+	if enVivo == 99 then ocultarTodo() end
+end
 
 ---------------- SI EL OBJETIVO SALE DEL JUEGO ----------------
 local function soltarObjetivo()
