@@ -1867,6 +1867,14 @@ local function crearBoton(lista, texto)
 	table.insert(lista, b)
 	return b
 end
+local TAMANOS = {
+	{ "Bajo pequeño", 8 }, { "Bajo mediano", 14 }, { "Bajo grande", 22 },
+	{ "Mediano pequeño", 32 }, { "Mediano normal", 45 }, { "Mediano grande", 70 },
+	{ "Grande bajo", 120 }, { "Grande mediano", 220 }, { "Grande extremo", 500 },
+	{ "Monstruo", 2000 },
+}
+for _, t in ipairs(TAMANOS) do t[2] /= 46.6 end
+local iTam, punto = 5, nil
 local bSat = crearBoton(satBot, "Poner satélite")
 local bApuntar = crearBoton(satBot, "Rayo: ON")
 local bEnviar = crearBoton(satBot, "Enviar 9 cámaras")
@@ -1882,14 +1890,6 @@ local function parte(padre, tam, color, material)
 	return p
 end
 
-local TAMANOS = {
-	{ "Bajo pequeño", 8 }, { "Bajo mediano", 14 }, { "Bajo grande", 22 },
-	{ "Mediano pequeño", 32 }, { "Mediano normal", 45 }, { "Mediano grande", 70 },
-	{ "Grande bajo", 120 }, { "Grande mediano", 220 }, { "Grande extremo", 500 },
-	{ "Monstruo", 2000 },
-}
-for _, t in ipairs(TAMANOS) do t[2] /= 46.6 end
-local iTam, punto = 5, nil
 local TINTA, CREMA, PLOMO = Color3.fromRGB(18, 18, 18), Color3.fromRGB(230, 222, 200), Color3.fromRGB(110, 106, 96)
 
 local function crearSatelite(cf, escala)
@@ -1945,9 +1945,11 @@ local function ponerSatelite()
 	local char = jugador.Character
 	local cabeza = char and char:FindFirstChild("Head")
 	if activa and piezas[1] then
-		punto = piezas[1].p.Position -- igual que las cámaras
+		local frente = piezas[1].p.CFrame.LookVector * Vector3.new(1, 0, 1)
+		frente = frente.Magnitude > 0.1 and frente.Unit or Vector3.zAxis
+		punto = piezas[1].p.Position + frente * (12 + TAMANOS[iTam][2] * 30) -- a tu altura, delante
 	elseif cabeza then
-		punto = cabeza.Position
+		punto = cabeza.Position + cabeza.CFrame.LookVector * (12 + TAMANOS[iTam][2] * 30)
 	else
 		return false
 	end
