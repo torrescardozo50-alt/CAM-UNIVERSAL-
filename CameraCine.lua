@@ -1871,7 +1871,8 @@ local bSat = crearBoton(satBot, "Poner satélite")
 local bApuntar = crearBoton(satBot, "Rayo: ON")
 local bEnviar = crearBoton(satBot, "Enviar 9 cámaras")
 local bDur = crearBoton(satBot, "Duración: 60 s")
-local bTam = crearBoton(satBot, "Tamaño: Mediano grande")
+local bTams = {}
+for i, t in ipairs(TAMANOS) do bTams[i] = crearBoton(satBot, t[1]) end
 
 local function parte(padre, tam, color, material)
 	local p = Instance.new("Part")
@@ -1882,10 +1883,13 @@ local function parte(padre, tam, color, material)
 end
 
 local TAMANOS = {
-	{ "Bajo", 0.3 }, { "Bajo mediano", 0.5 }, { "Mediano", 0.75 }, { "Mediano grande", 1 },
-	{ "Grande bajo", 1.5 }, { "Grande mediano", 2.2 }, { "Muy grande", 3.5 },
+	{ "Bajo pequeño", 8 }, { "Bajo mediano", 14 }, { "Bajo grande", 22 },
+	{ "Mediano pequeño", 32 }, { "Mediano normal", 45 }, { "Mediano grande", 70 },
+	{ "Grande bajo", 120 }, { "Grande mediano", 220 }, { "Grande extremo", 500 },
+	{ "Monstruo", 2000 },
 }
-local iTam = 4
+for _, t in ipairs(TAMANOS) do t[2] /= 46.6 end
+local iTam, punto = 5, nil
 local TINTA, CREMA, PLOMO = Color3.fromRGB(18, 18, 18), Color3.fromRGB(230, 222, 200), Color3.fromRGB(110, 106, 96)
 
 local function crearSatelite(cf, escala)
@@ -1931,25 +1935,45 @@ local function quitarSatelite()
 	bSat.Text, bApuntar.Text = "Poner satélite", "Rayo: OFF"
 end
 
-local function ponerSatelite()
-	if satelite then return true end
+local function colocarSatelite() -- queda exactamente donde lo dejaste
 	local escala = TAMANOS[iTam][2]
-	local cf
-	if activa and piezas[1] then -- delante de tu cámara de cine
-		local c = piezas[1].p.CFrame
-		local _, giro = c:ToEulerAnglesYXZ()
-		cf = CFrame.new((c * CFrame.new(0, 0, -(15 + 25 * escala))).Position) * CFrame.Angles(0, giro, 0)
-	else -- encima de ti
-		local char = jugador.Character
-		local base = char and char:FindFirstChild("HumanoidRootPart")
-		if not base then return false end
-		cf = CFrame.new(base.Position + Vector3.new(0, 20 + 10 * escala, 0))
+	satelite:ScaleTo(escala)
+	satelite:PivotTo(CFrame.new(punto) * CFrame.Angles(0, 0, math.rad(90)))
+end
+
+local function ponerSatelite()
+	local char = jugador.Character
+	local cabeza = char and char:FindFirstChild("Head")
+	if activa and piezas[1] then
+		punto = piezas[1].p.Position -- igual que las cámaras
+	elseif cabeza then
+		punto = cabeza.Position
+	else
+		return false
 	end
-	satelite = crearSatelite(cf)
+	if not satelite then
+		satelite = crearSatelite(CFrame.new(punto), TAMANOS[iTam][2])
+		apuntar = true
+		bApuntar.Text = "Rayo: ON"
+	end
+	colocarSatelite()
 	bSat.Text = "Quitar satélite"
-	apuntar = true
-	bApuntar.Text = "Rayo: ON"
+	if activa then menu.Visible = false end -- sigues en la cámara
 	return true
+end
+
+local function marcarTam()
+	for i, b in ipairs(bTams) do
+		estilo(b, i == iTam and MARINO or CLARO, i == iTam and BLANCO or TEXTO)
+	end
+end
+marcarTam()
+for i, b in ipairs(bTams) do
+	b.Activated:Connect(function()
+		iTam = i
+		marcarTam()
+		if satelite then colocarSatelite() end
+	end)
 end
 
 local function centroDe(blanco)
@@ -2005,7 +2029,7 @@ for n = 1, FIJAS do
 	end)
 end
 
-local ficha, fotoDe, distancia_t
+local ficha, fotoDe
 local function gris(c)
 	local g = c.R * 0.3 + c.G * 0.59 + c.B * 0.11
 	return Color3.new(g, g * 0.97, g * 0.89)
@@ -2041,7 +2065,7 @@ local function hacerFicha(m)
 	if ficha then ficha:Destroy() end
 	ficha = Instance.new("BillboardGui")
 	ficha.Name, ficha.AlwaysOnTop, ficha.ResetOnSpawn = "Ficha", true, false
-	ficha.Size, ficha.StudsOffsetWorldSpace = UDim2.fromOffset(170, 66), Vector3.new(0, 4.5, 0)
+	ficha.Size = UDim2.fromOffset(170, 66)
 	local base = redondo(nuevo("Frame", ficha, UDim2.new(), UDim2.fromScale(1, 1)), UDim.new(0, 4))
 	base.BackgroundColor3 = CREMA
 	local borde = Instance.new("UIStroke", base)
@@ -2055,24 +2079,20 @@ local function hacerFicha(m)
 		t.TextTruncate, t.TextXAlignment = Enum.TextTruncate.AtEnd, Enum.TextXAlignment.Left
 		return t
 	end
-	linea(8, m.Name, 15)
-	distancia_t = linea(34, "", 14)
+	linea(20, m.Name, 15)
 	retrato(vista, m)
 	ficha.Parent = jugador.PlayerGui
 	fotoDe = m
 end
 
 local conexionFicha = RunService.Heartbeat:Connect(function()
-	local blanco = raizDe(objetivo)
-	if not blanco or (activa and toma > 0) or enVivo == 99 then
+	if not satelite or not raizDe(objetivo) or enVivo == 99 then
 		if ficha then ficha.Enabled = false end
 		return
 	end
 	if fotoDe ~= objetivo or not ficha then hacerFicha(objetivo) end
-	ficha.Adornee, ficha.Enabled = blanco, true
-	local char = jugador.Character
-	local yo = char and char:FindFirstChild("HumanoidRootPart")
-	distancia_t.Text = yo and ("A " .. math.floor((blanco.Position - yo.Position).Magnitude) .. " studs") or ""
+	ficha.StudsOffsetWorldSpace = Vector3.new(0, 14 * satelite:GetScale(), 0)
+	ficha.Adornee, ficha.Enabled = satelite.PrimaryPart, true
 end)
 gui.Destroying:Connect(function()
 	conexionFicha:Disconnect()
@@ -2089,11 +2109,6 @@ bApuntar.Activated:Connect(function()
 	if not apuntar and not raizDe(objetivo) then bApuntar.Text = "Marca primero" return end
 	apuntar = not apuntar and ponerSatelite()
 	bApuntar.Text = apuntar and "Rayo: ON" or "Rayo: OFF"
-end)
-bTam.Activated:Connect(function()
-	iTam = iTam % #TAMANOS + 1
-	bTam.Text = "Tamaño: " .. TAMANOS[iTam][1]
-	if satelite then satelite:ScaleTo(TAMANOS[iTam][2]) end
 end)
 bDur.Activated:Connect(function()
 	iDur = iDur % #DURACIONES + 1
@@ -2140,8 +2155,8 @@ local conexionSat = RunService.Heartbeat:Connect(function(dt)
 				local escala = satelite:GetScale()
 				local origen = satelite:GetPivot().Position - Vector3.new(0, 9 * escala, 0)
 				rayo.Color = CREMA
-				local grueso = math.max(0.3, 0.35 * escala)
-				rayo.Size = Vector3.new(grueso, grueso, (centro - origen).Magnitude)
+				local grueso = math.clamp(0.35 * escala, 0.3, 12)
+				rayo.Size = Vector3.new(grueso, grueso, math.min((centro - origen).Magnitude, 2048))
 				rayo.CFrame = CFrame.lookAt((origen + centro) / 2, centro)
 				rayo.Transparency = 0.2
 			end
