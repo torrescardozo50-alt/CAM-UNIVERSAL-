@@ -2956,38 +2956,231 @@ gui.Destroying:Connect(function() vigia:Disconnect() end)
 end)()
 end)()
 end
----------------- PARTE 8: CÁMARA DE VIGILANCIA DENTRO DEL SATÉLITE ----------------
+---------------- PARTE 8: CABINA DE MONITOREO DEL SATÉLITE ----------------
 ;(function()
 local api = opt.api
-local cuarto, cuerpo, conexion, raizReal, anclado, mirando, salto
+local UP = Vector3.yAxis
+local NEG, CRE, GRI = Color3.fromRGB(22, 22, 24), Color3.fromRGB(222, 212, 190), Color3.fromRGB(80, 78, 74)
+local cuarto, cuerpo, humano, raizReal, anclado, conexion, sg, cohete
+local mirando, salto, aterrizando, ocupado = false, false, false, false
+local partes, vistas, actores = {}, {}, {}
 
+---------------- BOTONES ----------------
 local panel = nuevo("Frame", gui, UDim2.new(), UDim2.fromScale(1, 1))
 panel.BackgroundTransparency, panel.Visible = 1, false
 local function boton(x, texto)
 	local b = redondo(nuevo("TextButton", panel, UDim2.new(0.5, x, 0, 60), UDim2.fromOffset(100, 40), texto))
-	b.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+	b.BackgroundColor3 = NEG
 	return b
 end
-local bSalir, bVer, bSaltar = boton(-160, "Salir"), boton(-50, "Ver abajo"), boton(60, "Saltar")
+local bSalir, bAmpliar = boton(-215, "Salir"), boton(-105, "Pantallas")
+local bVer, bSaltar = boton(5, "Ver abajo"), boton(115, "Saltar")
+local mensaje = nuevo("TextLabel", panel, UDim2.new(0.5, -170, 0, 106), UDim2.fromOffset(340, 28), "")
+mensaje.BackgroundTransparency, mensaje.TextSize = 0.3, 13
 
-local aviso = redondo(nuevo("TextButton", menu, UDim2.new(), UDim2.new(), "Cámara de vigilancia"))
+local rejilla = nuevo("Frame", gui, UDim2.new(), UDim2.fromScale(1, 1))
+rejilla.Visible, rejilla.BackgroundColor3 = false, NEG
+local grande = nuevo("Frame", gui, UDim2.fromScale(0.08, 0.18), UDim2.fromScale(0.84, 0.72))
+grande.Visible, grande.BackgroundColor3 = false, NEG
+
+local aviso = redondo(nuevo("TextButton", menu, UDim2.new(), UDim2.new(), "Cabina de monitoreo"))
 api.estilo(aviso)
 api.enSatelite(aviso)
 
-local function bloque(tam, cf, color, material)
+---------------- CONSTRUCCIÓN ----------------
+local function bloque(tam, cf, color, material, padre)
 	local p = Instance.new("Part")
 	p.Size, p.CFrame, p.Color, p.Material = tam, cf, color, material or Enum.Material.SmoothPlastic
 	p.Anchored, p.CanTouch, p.CastShadow = true, false, false
-	p.Parent = cuarto
+	p.TopSurface, p.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
+	p.Parent = padre or cuarto
 	return p
+end
+
+local function cartel(p, cara, texto, color)
+	local s = Instance.new("SurfaceGui")
+	s.Adornee, s.Face, s.ResetOnSpawn, s.LightInfluence = p, cara, false, 0
+	s.SizingMode, s.CanvasSize = Enum.SurfaceGuiSizingMode.FixedSize, Vector2.new(200, 80)
+	local t = nuevo("TextLabel", s, UDim2.new(), UDim2.fromScale(1, 1), texto)
+	t.BackgroundColor3, t.TextSize = color or NEG, 28
+	t.TextWrapped = true
+	s.Parent = jugador.PlayerGui
+	table.insert(partes, s)
+end
+
+local function tocable(p, f)
+	local c = Instance.new("ClickDetector")
+	c.MaxActivationDistance, c.Parent = 40, p
+	c.MouseClick:Connect(f)
+end
+
+local mover, aterrizar -- se definen abajo
+
+local function construir(c)
+	local function en(x, y, z) return CFrame.new(c + Vector3.new(x, y, z)) end
+	bloque(Vector3.new(24, 1, 24), en(0, -5, 0), GRI, Enum.Material.DiamondPlate)
+	bloque(Vector3.new(24, 1, 24), en(0, 7, 0), NEG)
+	for x = -6, 6, 12 do bloque(Vector3.new(1, 0.2, 18), en(x, 6.4, 0), CRE, Enum.Material.Neon) end
+	-- pared de pantallas (frente) y pared trasera
+	bloque(Vector3.new(24, 11, 1), en(0, 1, -12), NEG)
+	bloque(Vector3.new(24, 11, 1), en(0, 1, 12), CRE)
+	-- ventanas a los lados
+	for _, x in ipairs({ -12, 12 }) do
+		bloque(Vector3.new(1, 2.5, 24), en(x, -3.25, 0), CRE)
+		bloque(Vector3.new(1, 2, 24), en(x, 5.5, 0), CRE)
+		for _, z in ipairs({ -11.5, -4, 4, 11.5 }) do bloque(Vector3.new(1, 6.5, 1), en(x, 1.25, z), NEG) end
+		local vidrio = bloque(Vector3.new(0.2, 6.5, 23), en(x, 1.25, 0), Color3.fromRGB(180, 220, 255), Enum.Material.Glass)
+		vidrio.Transparency = 0.9
+	end
+	local pantalla = bloque(Vector3.new(15, 8.5, 0.2), CFrame.lookAt(c + Vector3.new(0, 1.4, -11.3), c + Vector3.new(0, 1.4, 0)), NEG)
+	sg = Instance.new("SurfaceGui")
+	sg.Adornee, sg.Face, sg.ResetOnSpawn, sg.LightInfluence = pantalla, Enum.NormalId.Front, false, 0
+	sg.SizingMode, sg.CanvasSize = Enum.SurfaceGuiSizingMode.FixedSize, Vector2.new(750, 425)
+	sg.Parent = jugador.PlayerGui
+	table.insert(partes, sg)
+	rejilla.Parent, rejilla.Visible = sg, true
+	tocable(pantalla, function() bAmpliar.Text = "Cerrar"; rejilla.Parent = grande; grande.Visible = true end)
+
+	-- mando de control con teclado: solo dos teclas funcionan
+	bloque(Vector3.new(11, 2.6, 4), en(0, -3.2, -7), CRE)
+	bloque(Vector3.new(11.4, 0.3, 4.4), en(0, -1.75, -7), NEG)
+	for fx = -4, 4 do
+		for fz = 0, 1 do bloque(Vector3.new(0.6, 0.2, 0.5), en(fx * 0.75, -1.5, -8.3 + fz * 0.7), GRI) end
+	end
+	local avanzar = bloque(Vector3.new(3, 0.6, 1.6), en(-2.2, -1.35, -6), Color3.fromRGB(70, 160, 90))
+	local girar = bloque(Vector3.new(3, 0.6, 1.6), en(2.2, -1.35, -6), Color3.fromRGB(60, 120, 200))
+	cartel(avanzar, Enum.NormalId.Top, "AVANZAR", Color3.fromRGB(40, 110, 60))
+	cartel(girar, Enum.NormalId.Top, "GIRAR", Color3.fromRGB(35, 80, 150))
+	tocable(avanzar, function() mover(30, 0) end)
+	tocable(girar, function() mover(0, math.rad(45)) end)
+
+	-- botón de aterrizaje
+	bloque(Vector3.new(2, 2.4, 2), en(8.5, -3.3, -7), NEG)
+	local rojo = bloque(Vector3.new(1.6, 0.8, 1.6), en(8.5, -1.7, -7), Color3.fromRGB(220, 40, 40), Enum.Material.Neon)
+	cartel(rojo, Enum.NormalId.Top, "ATERRIZAR", Color3.fromRGB(150, 25, 25))
+	tocable(rojo, function() aterrizar() end)
+	-- sillas
+	for _, x in ipairs({ -3, 3 }) do
+		bloque(Vector3.new(2, 0.5, 2), en(x, -3.2, -2), NEG)
+		bloque(Vector3.new(2, 2.6, 0.5), en(x, -1.8, -0.9), NEG)
+		bloque(Vector3.new(0.5, 1.3, 0.5), en(x, -4, -2), GRI)
+	end
+end
+
+---------------- LAS 9 PANTALLAS ----------------
+local function copiar(x)
+	local antes = x.Archivable
+	x.Archivable = true
+	local c = x:Clone()
+	x.Archivable = antes
+	return c
+end
+
+local function monitores() -- las cámaras del menú Monitores
+	local t = {}
+	for _, m in ipairs(menu.Parent:GetChildren()) do
+		local v = m:IsA("TextButton") and m:FindFirstChildOfClass("ViewportFrame")
+		if v then
+			local activa9 = false
+			for _, x in ipairs(m:GetChildren()) do
+				if x:IsA("TextLabel") and x.Text:sub(1, #"●") == "●" then activa9 = true end
+			end
+			table.insert(t, { lente = v.CurrentCamera, activa = activa9 })
+		end
+	end
+	return t
+end
+
+for n = 1, 9 do
+	local f = nuevo("Frame", rejilla, UDim2.new(((n - 1) % 3) / 3, 3, math.floor((n - 1) / 3) / 3, 3), UDim2.new(1 / 3, -6, 1 / 3, -6))
+	f.BackgroundColor3 = Color3.fromRGB(45, 55, 65)
+	local v = nuevo("ViewportFrame", f, UDim2.new(), UDim2.fromScale(1, 1))
+	v.BackgroundTransparency = 1
+	v.Ambient, v.LightColor = Color3.fromRGB(180, 180, 180), Color3.new(1, 1, 1)
+	local lente = Instance.new("Camera", v)
+	v.CurrentCamera = lente
+	local t = nuevo("TextLabel", f, UDim2.new(), UDim2.fromOffset(110, 18), "CAM " .. n .. " vacía")
+	t.BackgroundTransparency, t.TextSize = 0.4, 11
+	vistas[n] = { mundo = Instance.new("WorldModel", v), lente = lente, titulo = t }
+end
+
+local function filmar(n, origen, gente)
+	local d = vistas[n]
+	d.titulo.Text = "CAM " .. n .. (origen.activa and " en vivo" or " vacía")
+	if not origen.activa then
+		if d.centro then d.mundo:ClearAllChildren() d.centro = nil actores[n] = {} end
+		return
+	end
+	local cf = origen.lente.CFrame
+	d.lente.CFrame = cf
+	if not d.centro or (cf.Position - d.centro).Magnitude > 30 then
+		d.centro = cf.Position
+		d.mundo:ClearAllChildren()
+		actores[n] = {}
+		local params = OverlapParams.new()
+		params.FilterType, params.FilterDescendantsInstances = Enum.RaycastFilterType.Exclude, { cuarto, table.unpack(gente) }
+		local cerca = workspace:GetPartBoundsInRadius(cf.Position + cf.LookVector * 25, 35, params)
+		table.sort(cerca, function(a, b) return a.Size.Magnitude > b.Size.Magnitude end)
+		for i = 1, math.min(#cerca, 60) do
+			local c = cerca[i].Transparency < 1 and not cerca[i]:IsA("Terrain") and copiar(cerca[i])
+			if c then
+				for _, h in ipairs(c:GetChildren()) do
+					if not (h:IsA("DataModelMesh") or h:IsA("Decal")) then h:Destroy() end
+				end
+				c.Anchored, c.Parent = true, d.mundo
+			end
+		end
+	end
+	local puestos = 0
+	for _, m in ipairs(gente) do
+		local r = m:FindFirstChild("HumanoidRootPart")
+		if puestos < 2 and r and (r.Position - cf.Position).Magnitude < 60 then
+			puestos += 1
+			local a = actores[n][m]
+			if not a then
+				local c = copiar(m)
+				if c then
+					a = { pares = {} }
+					local copias = {}
+					for _, x in ipairs(c:GetDescendants()) do
+						if x:IsA("BasePart") then x.Anchored = true table.insert(copias, x)
+						elseif x:IsA("LuaSourceContainer") or x:IsA("JointInstance") or x:IsA("WeldConstraint") then x:Destroy() end
+					end
+					local i = 0
+					for _, x in ipairs(m:GetDescendants()) do
+						if x:IsA("BasePart") and x.Archivable then i += 1 a.pares[x] = copias[i] end
+					end
+					c.Parent = d.mundo
+					actores[n][m] = a
+				end
+			end
+			if a then
+				for original, c in pairs(a.pares) do c.CFrame = original.CFrame end
+			end
+		end
+	end
+end
+
+---------------- SALIR ----------------
+local function cerrarGrande()
+	grande.Visible, bAmpliar.Text = false, "Pantallas"
+	if sg and sg.Parent then rejilla.Parent = sg end
 end
 
 local function salir()
 	if not cuarto then return end
 	if conexion then conexion:Disconnect() conexion = nil end
+	cerrarGrande()
+	rejilla.Visible, rejilla.Parent = false, gui
+	for _, v in ipairs(vistas) do v.mundo:ClearAllChildren() v.centro = nil end
+	table.clear(actores)
+	for _, s in ipairs(partes) do s:Destroy() end
+	table.clear(partes)
 	cuarto:Destroy()
-	cuarto, cuerpo, mirando = nil, nil, false
-	panel.Visible = false
+	if cohete then cohete:Destroy() cohete = nil end
+	cuarto, cuerpo, humano, sg = nil, nil, nil, nil
+	mirando, aterrizando, ocupado, panel.Visible = false, false, false, false
+	bVer.Text = "Ver abajo"
 	local camara = workspace.CurrentCamera
 	local char = jugador.Character
 	camara.CameraType, camara.FieldOfView = Enum.CameraType.Custom, 70
@@ -2995,19 +3188,111 @@ local function salir()
 	if raizReal and raizReal.Parent then raizReal.Anchored = anclado end
 end
 
-local function crearCuarto(c)
-	local gris, crema = Color3.fromRGB(45, 45, 48), Color3.fromRGB(220, 210, 188)
-	bloque(Vector3.new(14, 0.6, 14), CFrame.new(c - Vector3.new(0, 4.5, 0)), gris)
-	bloque(Vector3.new(14, 0.6, 14), CFrame.new(c + Vector3.new(0, 4.5, 0)), gris)
-	for i = 0, 3 do
-		local giro = CFrame.new(c) * CFrame.Angles(0, i * math.pi / 2, 0)
-		bloque(Vector3.new(14, 9, 0.6), giro * CFrame.new(0, 0, -7), crema)
-		bloque(Vector3.new(6, 3.4, 0.2), giro * CFrame.new(0, 0.5, -6.6), Color3.fromRGB(70, 110, 90), Enum.Material.Neon)
-		bloque(Vector3.new(6.4, 0.3, 1.2), giro * CFrame.new(0, -1.6, -6.2), gris)
-	end
-	bloque(Vector3.new(3, 0.2, 3), CFrame.new(c + Vector3.new(0, 4.1, 0)), Color3.new(1, 1, 1), Enum.Material.Neon)
+---------------- MOVER EL SATÉLITE ----------------
+mover = function(distancia, giro)
+	local sat = api.extra.vivos()
+	if not sat or ocupado or not cuarto then return end
+	ocupado = true
+	local centro = sat:GetPivot().Position
+	opt.rumbo = (opt.rumbo or 0) + giro
+	local frente = CFrame.Angles(0, opt.rumbo, 0):VectorToWorldSpace(-Vector3.zAxis)
+	mensaje.Text = distancia > 0 and "Avanzando..." or "Girando rumbo: " .. math.floor(math.deg(opt.rumbo) % 360) .. "°"
+	task.spawn(function()
+		local hecho = 0
+		while hecho < distancia and cuarto and sat.Parent do
+			local paso = math.min(RunService.Heartbeat:Wait() * 25, distancia - hecho)
+			hecho += paso
+			local delta = frente * paso
+			sat:PivotTo(sat:GetPivot() + delta)
+			for _, p in ipairs(cuarto:GetChildren()) do
+				if p:IsA("BasePart") then p.CFrame += delta end
+			end
+			if cuerpo and cuerpo.Parent then cuerpo:PivotTo(cuerpo:GetPivot() + delta) end
+		end
+		ocupado = false
+	end)
 end
 
+---------------- ATERRIZAR EN EL COHETE ----------------
+local function hacerCohete(pos)
+	local m = Instance.new("Model")
+	local function pz(tam, off, color, forma, material)
+		local p = bloque(tam, CFrame.new(pos) * off, color, material, m)
+		if forma then p.Shape = forma p.Size = tam end
+		p.CanCollide = false
+		return p
+	end
+	local pie = CFrame.Angles(0, 0, math.rad(90))
+	m.PrimaryPart = pz(Vector3.new(6, 3.6, 3.6), pie, CRE, Enum.PartType.Cylinder)
+	pz(Vector3.new(3.4, 3.4, 3.4), CFrame.new(0, 3, 0), NEG, Enum.PartType.Ball)
+	pz(Vector3.new(1.4, 1.4, 1.4), CFrame.new(0, 0.8, 1.4), Color3.fromRGB(150, 210, 255), Enum.PartType.Ball, Enum.Material.Neon)
+	for i = 0, 3 do
+		pz(Vector3.new(0.3, 2.6, 1.8), CFrame.Angles(0, i * math.pi / 2, 0) * CFrame.new(0, -2.6, 2.2), NEG)
+	end
+	pz(Vector3.new(1.2, 2.2, 2.2), CFrame.new(0, -3.5, 0) * pie, GRI, Enum.PartType.Cylinder)
+	m.Parent = workspace
+	return m
+end
+
+local function fuego(pos, fuerza)
+	local p = bloque(Vector3.one * (0.6 + math.random() * fuerza), CFrame.new(pos + Vector3.new(math.random() - 0.5, 0, math.random() - 0.5) * 2),
+		math.random() > 0.5 and Color3.fromRGB(255, 150, 40) or Color3.fromRGB(255, 225, 90), Enum.Material.Neon, workspace)
+	p.Shape, p.CanCollide = Enum.PartType.Ball, false
+	local t = game:GetService("TweenService"):Create(p, TweenInfo.new(0.5), { Position = p.Position - UP * 5, Transparency = 1, Size = Vector3.one * 0.2 })
+	t:Play()
+	task.delay(0.55, function() p:Destroy() end)
+end
+
+local function descender()
+	if not cohete or not raizReal then return end
+	local mio = cohete
+	panel.Visible = false
+	cerrarGrande()
+	if cuerpo then cuerpo:Destroy() cuerpo = nil end
+	local camara = workspace.CurrentCamera
+	camara.CameraType = Enum.CameraType.Scriptable
+	local desde = mio:GetPivot().Position
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances, params.RespectCanCollide = { cuarto, mio, jugador.Character }, true
+	local lado = raizReal.Position + raizReal.CFrame.RightVector * 7
+	local golpe = workspace:Raycast(lado + UP * 5, -UP * 100, params)
+	local meta = Vector3.new(lado.X, (golpe and golpe.Position.Y or raizReal.Position.Y - 3) + 4.2, lado.Z)
+	local dur, t, chispa = math.clamp((desde - meta).Magnitude / 60, 3.5, 7), 0, 0
+	local giro = mio:GetPivot().Rotation
+	while t < dur and cohete == mio do
+		local dt = RunService.RenderStepped:Wait()
+		t += dt
+		chispa += dt
+		local a = math.min(t / dur, 1)
+		local e = 1 - (1 - a) ^ 3 -- frena al llegar
+		local pos = desde:Lerp(meta, e) + Vector3.new(math.sin(a * math.pi) * 8, 0, 0)
+		mio:PivotTo(CFrame.new(pos) * giro)
+		camara.CFrame = CFrame.lookAt(pos + Vector3.new(16, 6, 16), pos)
+		if chispa > 0.05 then chispa = 0 fuego(pos - UP * 4.5, 1 + a) end
+	end
+	if cohete ~= mio then return end
+	for i = 1, 16 do
+		local ang = i / 16 * math.pi * 2
+		fuego(meta - UP * 3 + Vector3.new(math.cos(ang), 0, math.sin(ang)) * 4, 1.5)
+	end
+	task.wait(1)
+	if cohete ~= mio then return end
+	cohete = nil
+	salir() -- vuelves a tu cuerpo
+	task.delay(4, function() mio:Destroy() end)
+end
+
+aterrizar = function()
+	if aterrizando or ocupado or not cuarto then return end
+	aterrizando = true
+	local sat = api.extra.vivos()
+	if not sat then return end
+	cohete = hacerCohete(sat:GetPivot().Position + Vector3.new(-7, -0.3, 6))
+	mensaje.Text = "Entra al cohete (camina hasta él)"
+end
+
+---------------- ENTRAR ----------------
 local function entrar()
 	local sat = api.extra.vivos and api.extra.vivos()
 	if not sat then aviso.Text = "Pon el satélite primero" return false end
@@ -3017,14 +3302,11 @@ local function entrar()
 	local char = jugador.Character
 	raizReal = char and char:FindFirstChild("HumanoidRootPart")
 	if not raizReal then return false end
-	local centroS = sat:GetPivot().Position
+	local centro = sat:GetPivot().Position
 	cuarto = Instance.new("Folder")
 	cuarto.Name, cuarto.Parent = "Repeticion", workspace
-	crearCuarto(centroS)
-	local antes = char.Archivable
-	char.Archivable = true
-	cuerpo = char:Clone()
-	char.Archivable = antes
+	construir(centro)
+	cuerpo = copiar(char)
 	for _, x in ipairs(cuerpo:GetDescendants()) do
 		if x:IsA("LuaSourceContainer") or x:IsA("Sound") then
 			x:Destroy()
@@ -3033,38 +3315,58 @@ local function entrar()
 		end
 	end
 	anclado = raizReal.Anchored
-	raizReal.Anchored = true -- tu personaje verdadero no se mueve
-	cuerpo:PivotTo(CFrame.new(centroS - Vector3.new(0, 1, 0)))
+	raizReal.Anchored = true
+	cuerpo:PivotTo(CFrame.new(centro + Vector3.new(0, -1, 5)))
 	cuerpo.Parent = cuarto
-	local h = cuerpo:FindFirstChildOfClass("Humanoid")
-	if not h then salir() return false end
-	h.WalkSpeed, h.DisplayDistanceType = 12, Enum.HumanoidDisplayDistanceType.None
+	humano = cuerpo:FindFirstChildOfClass("Humanoid")
+	if not humano then salir() return false end
+	humano.WalkSpeed, humano.DisplayDistanceType = 12, Enum.HumanoidDisplayDistanceType.None
 	local caminar
 	pcall(function()
 		local anim = char.Animate.walk:FindFirstChildOfClass("Animation")
-		local animador = h:FindFirstChildOfClass("Animator") or Instance.new("Animator", h)
-		caminar = animador:LoadAnimation(anim)
+		caminar = humano:FindFirstChildOfClass("Animator"):LoadAnimation(anim)
 		caminar.Looped = true
 	end)
 	local camara = workspace.CurrentCamera
-	camara.CameraType, camara.CameraSubject = Enum.CameraType.Custom, h
+	camara.CameraType, camara.CameraSubject = Enum.CameraType.Custom, humano
 	panel.Visible, menu.Visible = true, false
-	conexion = RunService.RenderStepped:Connect(function()
+	mensaje.Text = "Toca las teclas, la pantalla o el botón rojo"
+	opt.rumbo = 0
+	local reloj, turno = 0, 0
+	conexion = RunService.Heartbeat:Connect(function(dt)
 		local satelite = api.extra.vivos()
-		if not satelite or not cuerpo.Parent or h.Health <= 0 then salir() return end
+		if not satelite or (cuerpo and (not cuerpo.Parent or humano.Health <= 0)) then salir() return end
+		if not cuerpo then return end
 		local mando = controles and controles:GetMoveVector() or Vector3.zero
 		local _, giro = camara.CFrame:ToEulerAnglesYXZ()
-		h:Move(CFrame.Angles(0, giro, 0):VectorToWorldSpace(mando), false)
-		if salto then salto, h.Jump = false, true end
+		humano:Move(CFrame.Angles(0, giro, 0):VectorToWorldSpace(mando), false)
+		if salto then salto, humano.Jump = false, true end
 		if caminar then
 			local anda = mando.Magnitude > 0.1
 			if anda and not caminar.IsPlaying then caminar:Play() elseif not anda and caminar.IsPlaying then caminar:Stop() end
 		end
-		if mirando then -- la cámara de vigilancia mira desde abajo del satélite
-			local ojo = centroS - Vector3.new(0, 12 * satelite:GetScale(), 0)
+		if mirando then
+			local ojo = satelite:GetPivot().Position - Vector3.new(0, 12 * satelite:GetScale(), 0)
 			camara.CameraType = Enum.CameraType.Scriptable
 			camara.CFrame = CFrame.lookAt(ojo, raizReal.Position + Vector3.new(0.1, 0, 0))
 			camara.FieldOfView = math.clamp(2000 / math.max((ojo - raizReal.Position).Magnitude, 1), 8, 70)
+		end
+		if cohete and (cuerpo:GetPivot().Position - cohete:GetPivot().Position).Magnitude < 5 then
+			task.spawn(descender)
+			return
+		end
+		reloj += dt
+		if reloj < 0.12 then return end -- una pantalla por turno: poco lag
+		reloj = 0
+		turno = turno % 9 + 1
+		local origen = monitores()[turno]
+		if origen then
+			local gente = {}
+			for _, h in ipairs(opt.humanos()) do
+				if h.Parent and not h:FindFirstAncestor("Repeticion") then table.insert(gente, h.Parent) end
+			end
+			local bien, fallo = pcall(filmar, turno, origen, gente)
+			if not bien then warn("Cabina: " .. tostring(fallo)) end
 		end
 	end)
 	return true
@@ -3073,18 +3375,22 @@ end
 aviso.Activated:Connect(function()
 	if cuarto then salir() return end
 	if not entrar() then
-		task.delay(2, function() aviso.Text = "Cámara de vigilancia" end)
+		task.delay(2, function() aviso.Text = "Cabina de monitoreo" end)
 	end
 end)
 bSalir.Activated:Connect(salir)
 bSaltar.Activated:Connect(function() salto = true end)
+bAmpliar.Activated:Connect(function()
+	if grande.Visible then cerrarGrande() return end
+	bAmpliar.Text = "Cerrar"
+	rejilla.Parent, grande.Visible = grande, true
+end)
 bVer.Activated:Connect(function()
 	mirando = not mirando
 	bVer.Text = mirando and "Volver" or "Ver abajo"
-	if not mirando and cuerpo then
+	if not mirando and humano then
 		local camara = workspace.CurrentCamera
-		camara.CameraType, camara.FieldOfView = Enum.CameraType.Custom, 70
-		camara.CameraSubject = cuerpo:FindFirstChildOfClass("Humanoid")
+		camara.CameraType, camara.FieldOfView, camara.CameraSubject = Enum.CameraType.Custom, 70, humano
 	end
 end)
 jugador.CharacterAdded:Connect(salir)
