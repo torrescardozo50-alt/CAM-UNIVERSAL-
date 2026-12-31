@@ -317,8 +317,7 @@ local function calcularToma(n, c, f, t)
 	if n == 1 then -- da vueltas subiendo y bajando
 		pos = c + lado(t * 0.6) * 10 + arriba * (2 + math.sin(t * 0.5) * 2)
 	elseif n == 2 then -- se acerca desde atrás
-		pos = c - f * (9 + math.cos(t * 0.5) * 4) + d * (math.sin(t * 0.7) * 2) + arriba * (3 + math.sin(t))
-	elseif n == 3 then -- de frente, va y viene
+		pos = c - f * (9 + math.cos(t * 0.5) * 4) + d * (math.sin(t * 0.7) * 2) + arriba * (3 + math.sin(t))	elseif n == 3 then -- de frente, va y viene
 		pos = c + f * (9 + math.sin(t * 0.6) * 4) + d * (math.sin(t * 0.4) * 3) + arriba
 	elseif n == 4 then -- pasa de un lado al otro
 		pos = c + d * 9 + f * (math.sin(t * 0.6) * 10) + arriba
@@ -705,8 +704,7 @@ bMarcar.Activated:Connect(function()
 	menu.Visible = false
 	bMarcar.Text = "Toca al objetivo..."
 end)
-bToma.Activated:Connect(function()
-	if not raizDe(objetivo) then bToma.Text = "Marca primero" return end
+bToma.Activated:Connect(function()	if not raizDe(objetivo) then bToma.Text = "Marca primero" return end
 	if not activa then encender() menu.Visible = true end
 	ponerToma((toma + 1) % 11)
 	if toma > 0 then
@@ -840,7 +838,8 @@ local function acomodar()
 	local w = (ancho - 24) / cols
 	local function poner(b, n, y, porFila, anchoCelda)
 		b.Position = UDim2.fromOffset(12 + ((n - 1) % porFila) * anchoCelda, y + math.floor((n - 1) / porFila) * 62)
-		b.Size = UDim2.fromOffset(anchoCelda - 8, 54)		b.TextSize = 16
+		b.Size = UDim2.fromOffset(anchoCelda - 8, 54)
+		b.TextSize = 16
 		b.TextWrapped = true
 	end
 	for n, b in ipairs(normales) do poner(b, n, 4, cols, w) end
@@ -1078,8 +1077,7 @@ local function cerrarVivo(alMenu)
 	actualizarBucle()
 end
 
-local function verVivo(n)
-	if not camaras[n] then return end
+local function verVivo(n)	if not camaras[n] then return end
 	apagar() -- la cámara de cine se apaga: menos procesos
 	enVivo = n
 	fovGuardado = obtenerCamara().FieldOfView
@@ -1316,7 +1314,8 @@ function actualizarBucle()
 	elseif not hace_falta and bucle then
 		bucle:Disconnect()
 		bucle = nil
-		for n, copias in pairs(personajes) do			for _, d in pairs(copias) do d.copia:Destroy() end
+		for n, copias in pairs(personajes) do
+			for _, d in pairs(copias) do d.copia:Destroy() end
 			personajes[n] = {}
 		end
 		if camaras[TOTAL] then camaras[TOTAL].modelo.Parent = nil end
@@ -1488,8 +1487,7 @@ acomodar = function()
 		titulo(sSolo)
 		fila(satCams, 3, 50)
 	else
-		titulo(sImagen)
-		fila({ bFiltro, bSuave, bDist, bCentrar }, 2, 50)
+		titulo(sImagen)		fila({ bFiltro, bSuave, bDist, bCentrar }, 2, 50)
 		fila({ barraVel, barraSen }, 2, 48)
 		titulo(sSalir)
 		fila({ bQuitar }, 1, 46)
@@ -1769,7 +1767,8 @@ ver = function(tabla, i)
 		if toma.cuadros[1].cams[n] then
 			elegida = elegida or n
 			local b = btn(barraCams, UDim2.new(), UDim2.fromOffset(58, 40), "CAM " .. n)
-			b.LayoutOrder = n			b.Activated:Connect(function() elegida = n end)
+			b.LayoutOrder = n
+			b.Activated:Connect(function() elegida = n end)
 		end
 	end
 	viendo, enVivo = v, REP
@@ -1881,8 +1880,7 @@ bVolver2.Activated:Connect(function()
 	cerrar()
 end)
 bBorrar.Activated:Connect(function()
-	if viendo then table.remove(viendo.tabla, viendo.i) end
-	pestana = 4
+	if viendo then table.remove(viendo.tabla, viendo.i) end	pestana = 4
 	cerrar()
 end)
 ---------------- SATÉLITE, ESCUADRÓN Y GRABAR SOLA ----------------
@@ -2238,7 +2236,8 @@ local conexionSat = RunService.Heartbeat:Connect(function(dt)
 				end
 				local escala = satelite:GetScale()
 				local origen = satelite:GetPivot().Position - Vector3.new(0, 9 * escala, 0)
-				rayo.Color = CREMA				local grueso = math.clamp(0.35 * escala, 0.3, 12)
+				rayo.Color = CREMA
+				local grueso = math.clamp(0.35 * escala, 0.3, 12)
 				rayo.Size = Vector3.new(grueso, grueso, math.min((centro - origen).Magnitude, 2048))
 				rayo.CFrame = CFrame.lookAt((origen + centro) / 2, centro)
 				rayo.Transparency = 0.2
@@ -2276,8 +2275,7 @@ local conexionSat = RunService.Heartbeat:Connect(function(dt)
 	for n = 1, FIJAS do
 		local t = solos[n]
 		if t then
-			if not camaras[n] then
-				pararSolo(n)
+			if not camaras[n] then				pararSolo(n)
 			else
 				cuadro(t, n)
 				textoSolo(n)
@@ -2650,8 +2648,7 @@ local function puerta(r, meta, mio)
 	end)
 end
 
-local function barriga(r)
-	return (CFrame.lookAt(r.pos, r.pos + r.mira) * CFrame.new(0, 1.6 * r.esc, -0.2 * r.esc)).Position
+local function barriga(r)	return (CFrame.lookAt(r.pos, r.pos + r.mira) * CFrame.new(0, 1.6 * r.esc, -0.2 * r.esc)).Position
 end
 
 local function limpiar()
@@ -2683,7 +2680,8 @@ local function impacto(pos, e, mio)
 		local onda = parte7(Vector3.new(0.3, 2, 2), Color3.fromRGB(255, 235, 170), Enum.PartType.Cylinder, Enum.Material.Neon)
 		animar(0.6, mio, function(_, a)
 			onda.Size = Vector3.new(0.3, 2 + 22 * a * e, 2 + 22 * a * e)
-			onda.CFrame = CFrame.new(pos + UP * 0.2) * CFrame.Angles(0, 0, math.rad(90))			onda.Transparency = 0.2 + 0.8 * a
+			onda.CFrame = CFrame.new(pos + UP * 0.2) * CFrame.Angles(0, 0, math.rad(90))
+			onda.Transparency = 0.2 + 0.8 * a
 		end)
 		onda:Destroy()
 	end)
@@ -2955,6 +2953,17 @@ local vigia = RunService.Heartbeat:Connect(function(dt)
 end)
 gui.Destroying:Connect(function() vigia:Disconnect() end)
 
+-- al morir: cerrar vistas, grabación y las cámaras que te seguían
+function opt.api.normalidad()
+	if viendo then cerrar() end
+	if enVivo then cerrarVivo(false) end
+	parar()
+	marcando = false
+	if jugadorObjetivo == jugador then
+		soltarObjetivo()
+	end
+end
+
 end)()
 end)()
 end
@@ -2991,8 +3000,25 @@ local bAbajo = redondo(nuevo("TextButton", panel, UDim2.new(1, -80, 1, -105), UD
 bArriba.Visible, bAbajo.Visible = false, false
 local piloto, vuelo, camYaw, camPitch, dedoCam = false, 0, 0, -0.35, nil
 local tapadas = {}
+local puertas, garras = {}, {}
+local satVuelo, centroVuelo, rotBase = nil, nil, nil
+local incX, incZ, reloj2, chorros = 0, 0, 0, 0
 local mensaje = nuevo("TextLabel", panel, UDim2.new(0.5, -170, 0, 106), UDim2.fromOffset(340, 28), "")
 mensaje.BackgroundTransparency, mensaje.TextSize = 0.3, 13
+
+local caja = nuevo("Frame", panel, UDim2.new(1, -208, 0, 100), UDim2.fromOffset(196, 190))
+caja.BackgroundTransparency, caja.Visible = 1, false
+local orden = Instance.new("UIGridLayout", caja)
+orden.CellSize, orden.CellPadding = UDim2.fromOffset(95, 34), UDim2.fromOffset(5, 4)
+orden.SortOrder = Enum.SortOrder.LayoutOrder
+for i, b in ipairs({ bSalir, bPiloto, bCohete, bAmpliar, bVer, bAvanzar, bGirar, bSaltar, bJoyC }) do
+	b.Parent, b.LayoutOrder = caja, i
+	api.estilo(b)
+	b.TextSize = 13
+end
+local bCaja = redondo(nuevo("TextButton", panel, UDim2.new(1, -108, 0, 62), UDim2.fromOffset(96, 34), "☰ Cabina"))api.estilo(bCaja)
+bCaja.Activated:Connect(function() caja.Visible = not caja.Visible end)
+mensaje.Position, mensaje.Size = UDim2.new(0.5, -150, 1, -34), UDim2.fromOffset(300, 24)
 
 local rejilla = nuevo("Frame", gui, UDim2.new(), UDim2.fromScale(1, 1))
 rejilla.Visible, rejilla.BackgroundColor3 = false, NEG
@@ -3040,7 +3066,34 @@ local function construir(c)
 	for x = -6, 6, 12 do bloque(Vector3.new(1, 0.2, 18), en(x, 6.4, 0), CRE, Enum.Material.Neon) end
 	-- pared de pantallas (frente) y pared trasera
 	bloque(Vector3.new(24, 11, 1), en(0, 1, -12), NEG)
-	bloque(Vector3.new(24, 11, 1), en(0, 1, 12), CRE)
+	local TINTA, PLOMO = Color3.fromRGB(18, 18, 18), Color3.fromRGB(110, 106, 96)
+	table.clear(puertas)
+	table.clear(garras)
+	for _, lado in ipairs({ -1, 1 }) do
+		bloque(Vector3.new(8, 11, 1), en(lado * 8, 1, 12), CRE)
+		local hoja = bloque(Vector3.new(4, 8, 0.6), en(lado * 2, -0.5, 12), PLOMO, Enum.Material.Metal)
+		table.insert(puertas, { p = hoja, off = Vector3.new(lado * 4, 0, 0) })
+		local franja = bloque(Vector3.new(0.3, 7.6, 0.7), en(lado * 0.3, -0.5, 12), CRE)
+		table.insert(puertas, { p = franja, off = Vector3.new(lado * 4, 0, 0) })
+		bloque(Vector3.new(1, 9, 7), en(lado * 5.5, -0.5, 16), TINTA, Enum.Material.Metal)
+		-- garras: brazo, mordaza y dos uñas a dos alturas
+		for _, y in ipairs({ -2.6, 0.8 }) do
+			local piezasGarra = {
+				bloque(Vector3.new(3, 0.4, 0.4), en(lado * 3.7, y, 15), PLOMO, Enum.Material.Metal),
+				bloque(Vector3.new(0.5, 0.7, 2.4), en(lado * 1.95, y, 15), CRE, Enum.Material.Metal),
+				bloque(Vector3.new(0.9, 0.5, 0.35), en(lado * 1.35, y, 13.9), TINTA, Enum.Material.Metal),
+				bloque(Vector3.new(0.9, 0.5, 0.35), en(lado * 1.35, y, 16.1), TINTA, Enum.Material.Metal),
+			}
+			for _, p in ipairs(piezasGarra) do
+				p.CanCollide = false
+				table.insert(garras, { p = p, off = Vector3.new(lado * 2, 0, 0) })
+			end
+		end
+	end
+	bloque(Vector3.new(8, 3, 1), en(0, 5, 12), CRE)
+	bloque(Vector3.new(12, 1, 7), en(0, -5, 16), GRI, Enum.Material.DiamondPlate)
+	bloque(Vector3.new(12, 1, 7), en(0, 4.5, 16), TINTA, Enum.Material.Metal)
+	bloque(Vector3.new(10, 9, 0.5), en(0, -0.5, 19.6), TINTA).Transparency = 1 -- para no caerte
 	-- ventanas a los lados
 	for _, x in ipairs({ -12, 12 }) do
 		bloque(Vector3.new(1, 2.5, 24), en(x, -3.25, 0), CRE)
@@ -3094,12 +3147,26 @@ local function tapar(sat, centro)
 		if p:IsA("BasePart") then
 			local cf, t = p.CFrame, p.Size
 			local mitad = (cf.RightVector:Abs() * t.X + cf.UpVector:Abs() * t.Y + cf.LookVector:Abs() * t.Z) / 2
-			local d = (cf.Position - centro - Vector3.new(0, 1, 0)):Abs()			if d.X < mitad.X + 12.5 and d.Y < mitad.Y + 6.5 and d.Z < mitad.Z + 12.5 then
+			local d = (cf.Position - centro - Vector3.new(0, 1, 3.5)):Abs()
+			if d.X < mitad.X + 12.5 and d.Y < mitad.Y + 6.5 and d.Z < mitad.Z + 16 then
 				p.LocalTransparencyModifier = 1
 				tapadas[p] = true
 			end
 		end
 	end
+end
+
+local function ocultarCuarto(si)
+	if not cuarto then return end
+	for _, p in ipairs(cuarto:GetDescendants()) do
+		if p:IsA("BasePart") then p.LocalTransparencyModifier = si and 1 or 0 end
+	end
+	for _, g in ipairs(partes) do g.Enabled = not si end
+end
+
+local function posarSatelite() -- el satélite vuelve a quedar derecho
+	if satVuelo and satVuelo.Parent then satVuelo:PivotTo(CFrame.new(centroVuelo) * rotBase) end
+	satVuelo = nil
 end
 
 ---------------- LAS 9 PANTALLAS ----------------
@@ -3213,7 +3280,9 @@ local function salir()
 	table.clear(partes)
 	cuarto:Destroy()
 	if cohete then cohete:Destroy() cohete = nil end
+	posarSatelite()
 	destapar()
+	caja.Visible, bCaja.Visible = false, true
 	joy.soltar()
 	joy.base.Parent, joy.base.Visible = mandos, false
 	piloto, vuelo, dedoCam = false, 0, nil
@@ -3269,17 +3338,21 @@ local function hacerCohete(pos)
 		return p
 	end
 	local pie = CFrame.Angles(0, 0, math.rad(90))
-	local CIL, ROJO = Enum.PartType.Cylinder, Color3.fromRGB(190, 45, 40)
-	m.PrimaryPart = pz(Vector3.new(5, 2.6, 2.6), pie, CRE, CIL)
-	for _, y in ipairs({ -2.1, 2.1 }) do pz(Vector3.new(0.4, 2.75, 2.75), CFrame.new(0, y, 0) * pie, ROJO, CIL) end
-	for i, d in ipairs({ 2.2, 1.6, 1, 0.5 }) do -- punta escalonada
-		pz(Vector3.new(0.55, d, d), CFrame.new(0, 2.25 + i * 0.5, 0) * pie, ROJO, CIL)
+	local CIL = Enum.PartType.Cylinder
+	local TINTA, PLOMO = Color3.fromRGB(18, 18, 18), Color3.fromRGB(110, 106, 96)
+	m.PrimaryPart = pz(Vector3.new(5, 2.6, 2.6), pie, TINTA, CIL)
+	for _, y in ipairs({ -2.2, 0, 2.2 }) do pz(Vector3.new(0.35, 2.8, 2.8), CFrame.new(0, y, 0) * pie, CRE, CIL) end
+	for i, d in ipairs({ 2.3, 1.8, 1.3, 0.8 }) do
+		pz(Vector3.new(0.45, d, d), CFrame.new(0, 2.3 + i * 0.42, 0) * pie, i % 2 == 0 and CRE or TINTA, CIL)
 	end
-	pz(Vector3.new(1, 1, 1), CFrame.new(0, 0.8, 1), Color3.fromRGB(90, 170, 230), Enum.PartType.Ball, Enum.Material.Glass)
+	pz(Vector3.new(0.5, 0.5, 0.5), CFrame.new(0, 4.4, 0), CRE, Enum.PartType.Ball, Enum.Material.Neon)	pz(Vector3.new(1.1, 1.1, 1.1), CFrame.new(0, 1.1, -0.9), PLOMO, Enum.PartType.Ball, Enum.Material.Glass)
 	for i = 0, 3 do
-		pz(Vector3.new(0.25, 1.9, 1.2), CFrame.Angles(0, i * math.pi / 2, 0) * CFrame.new(0, -2.4, 1.8), ROJO)
+		local g = CFrame.Angles(0, i * math.pi / 2, 0)
+		pz(Vector3.new(0.2, 1.8, 1.1), g * CFrame.new(0, -2.1, 1.75), PLOMO)
+		pz(Vector3.new(0.25, 1.8, 0.2), g * CFrame.new(0, -2.1, 2.35), CRE)
 	end
-	pz(Vector3.new(0.8, 1.7, 1.7), CFrame.new(0, -3, 0) * pie, GRI, CIL)
+	pz(Vector3.new(0.8, 1.7, 1.7), CFrame.new(0, -2.9, 0) * pie, PLOMO, CIL)
+	pz(Vector3.new(0.4, 2.1, 2.1), CFrame.new(0, -3.4, 0) * pie, TINTA, CIL)
 	m.Parent = workspace
 	return m
 end
@@ -3293,42 +3366,77 @@ local function fuego(pos, fuerza)
 	task.delay(0.55, function() p:Destroy() end)
 end
 
+local function deslizarPiezas(lista, dur)
+	local hecho, sala = 0, cuarto
+	while hecho < 1 and cuarto == sala do
+		local a = math.min(hecho + RunService.Heartbeat:Wait() / dur, 1)
+		for _, x in ipairs(lista) do x.p.CFrame += x.off * (a - hecho) end
+		hecho = a
+	end
+end
+
 local function descender()
 	if not cohete or not raizReal then return end
 	local mio = cohete
-	panel.Visible = false
+	ocupado = true
+	caja.Visible, bCaja.Visible = false, false
 	cerrarGrande()
 	if cuerpo then cuerpo:Destroy() cuerpo = nil end
-	destapar()
 	joy.soltar()
-	local sat = api.extra.vivos()
-	if sat then mio:PivotTo(mio:GetPivot().Rotation + sat:GetPivot().Position - UP * (12 * sat:GetScale() + 8)) end
 	local camara = workspace.CurrentCamera
 	camara.CameraType = Enum.CameraType.Scriptable
 	local desde = mio:GetPivot().Position
+	local pie = CFrame.Angles(0, 0, math.rad(90))
+	camara.CFrame = CFrame.lookAt(desde + Vector3.new(3, 2, -11), desde)
+	mensaje.Text = "Soltando garras..."
+	deslizarPiezas(garras, 1.2)
+	for n = 3, 1, -1 do
+		if cohete ~= mio then return end
+		mensaje.Text = "Lanzamiento en " .. n
+		for _ = 1, 6 do fuego(desde - UP * 3.8, 0.8) task.wait(0.14) end
+	end
+	if cohete ~= mio then return end
+	mensaje.Text = "¡Despegue!"
+
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances, params.RespectCanCollide = { cuarto, mio, jugador.Character }, true
 	local lado = raizReal.Position + raizReal.CFrame.RightVector * 7
-	local golpe = workspace:Raycast(lado + UP * 5, -UP * 100, params)
-	local meta = Vector3.new(lado.X, (golpe and golpe.Position.Y or raizReal.Position.Y - 3) + 4.2, lado.Z)
-	local dur, t, chispa = math.clamp((desde - meta).Magnitude / 60, 3.5, 7), 0, 0
-	local giro = mio:GetPivot().Rotation
+	local golpe = workspace:Raycast(lado + UP * 5, -UP * 500, params)
+	local meta = Vector3.new(lado.X, (golpe and golpe.Position.Y or raizReal.Position.Y - 3) + 3.6, lado.Z)
+
+	-- sale por detrás del muelle, hace una curva y baja derecho
+	local fuera = desde + Vector3.new(0, 0, 45)
+	local encima = meta + UP * 45
+	local dur, t, chispa = math.clamp((desde - meta).Magnitude / 55, 5, 9), 0, 0
+	local function curva(a)
+		local b = 1 - a
+		return desde * b ^ 3 + fuera * 3 * b * b * a + encima * 3 * b * a * a + meta * a ^ 3
+	end
 	while t < dur and cohete == mio do
 		local dt = RunService.RenderStepped:Wait()
+		if cohete ~= mio then return end
 		t += dt
 		chispa += dt
 		local a = math.min(t / dur, 1)
-		local e = 1 - (1 - a) ^ 3 -- frena al llegar
-		local pos = desde:Lerp(meta, e) + Vector3.new(math.sin(a * math.pi) * 8, 0, 0)
-		mio:PivotTo(CFrame.new(pos) * giro)
-		camara.CFrame = CFrame.lookAt(pos + Vector3.new(16, 6, 16), pos)
-		if chispa > 0.05 then chispa = 0 fuego(pos - UP * 4.5, 1 + a) end
+		local e = a * a * (3 - 2 * a)
+		local pos = curva(e)
+		local rumbo = curva(math.min(e + 0.01, 1)) - pos
+		-- se inclina hacia donde vuela y se endereza para aterrizar
+		local arriba = UP
+		if rumbo.Magnitude > 0.01 then arriba = (UP + rumbo.Unit * math.sin(a * math.pi) * 0.9).Unit end
+		local eje = UP:Cross(arriba)
+		local inclina = eje.Magnitude > 0.001 and CFrame.fromAxisAngle(eje.Unit, math.acos(math.clamp(UP:Dot(arriba), -1, 1))) or CFrame.identity
+		local temblor = Vector3.new(math.random() - 0.5, 0, math.random() - 0.5) * 0.12
+		mio:PivotTo(CFrame.new(pos + temblor) * inclina * pie)
+		camara.CFrame = camara.CFrame:Lerp(CFrame.lookAt(pos + Vector3.new(14, 6, 14), pos), 1 - math.exp(-4 * dt))
+		if chispa > 0.04 then chispa = 0 fuego(pos - arriba * 4, 1.2) end
+		mensaje.Text = a > 0.8 and "Aterrizando..." or "En vuelo"
 	end
 	if cohete ~= mio then return end
 	for i = 1, 16 do
 		local ang = i / 16 * math.pi * 2
-		fuego(meta - UP * 3 + Vector3.new(math.cos(ang), 0, math.sin(ang)) * 4, 1.5)
+		fuego(meta - UP * 2.5 + Vector3.new(math.cos(ang), 0, math.sin(ang)) * 4, 1.5)
 	end
 	task.wait(1)
 	if cohete ~= mio then return end
@@ -3338,21 +3446,36 @@ local function descender()
 end
 
 aterrizar = function()
-	if aterrizando or ocupado or not cuarto then return end
-	aterrizando = true
+	if aterrizando or ocupado or piloto or not cuarto then return end
 	local sat = api.extra.vivos()
-	if not sat then aterrizando = false return end
-	cohete = hacerCohete(sat:GetPivot().Position + Vector3.new(-7, -1, 6))
-	mensaje.Text = "Entra al cohete (camina hasta él)"
+	if not sat then return end
+	aterrizando, ocupado = true, true
+	cohete = hacerCohete(sat:GetPivot().Position + Vector3.new(0, -1, 15))
+	mensaje.Text = "Abriendo el portón..."
+	task.spawn(function()
+		local sala = cuarto
+		deslizarPiezas(puertas, 1.5)
+		if cuarto ~= sala then return end
+		ocupado = false
+		mensaje.Text = "Camina hasta el cohete"
+	end)
 end
 
 ---------------- MODO PILOTO ----------------
+local function chorro(pos, tam)
+	local p = bloque(Vector3.one * tam, CFrame.new(pos), math.random() > 0.5 and Color3.fromRGB(255, 170, 60) or Color3.fromRGB(230, 222, 200), Enum.Material.Neon, workspace)
+	p.Shape, p.CanCollide, p.CanQuery, p.Transparency = Enum.PartType.Ball, false, false, 0.2
+	game:GetService("TweenService"):Create(p, TweenInfo.new(0.45), { Position = pos - UP * tam * 6, Transparency = 1, Size = Vector3.one * tam * 0.2 }):Play()
+	task.delay(0.5, function() p:Destroy() end)
+end
+
 local function ponerPiloto(si)
 	local sat = api.extra.vivos()
-	if not cuarto or not sat or not cuerpo then return end
+	if not cuarto or not sat or not cuerpo or ocupado or aterrizando then return end
+	if si == piloto then return end
 	piloto, mirando, vuelo, dedoCam = si, false, 0, nil
 	bVer.Text = "Ver abajo"
-	bPiloto.Text = si and "Volver a cabina" or "Modo piloto"
+	bPiloto.Text = si and "A la cabina" or "Modo piloto"
 	for _, b in ipairs({ bVer, bSaltar, bAmpliar, bAvanzar, bGirar, bCohete }) do b.Visible = not si end
 	bArriba.Visible, bAbajo.Visible = si, si
 	local raizCuerpo = cuerpo:FindFirstChild("HumanoidRootPart")
@@ -3360,9 +3483,15 @@ local function ponerPiloto(si)
 	if si then
 		cerrarGrande()
 		destapar() -- desde fuera el satélite se ve completo
+		ocultarCuarto(true)
+		satVuelo, centroVuelo = sat, sat:GetPivot().Position
+		rotBase = sat:GetPivot().Rotation
+		incX, incZ, reloj2 = 0, 0, 0
 		camYaw, camPitch = opt.rumbo or 0, -0.35
 		mensaje.Text = "Joystick: volar. ▲▼: altura. Desliza: girar vista"
 	else
+		posarSatelite()
+		ocultarCuarto(false)
 		tapar(sat, sat:GetPivot().Position)
 		local camara = workspace.CurrentCamera
 		camara.CameraType, camara.FieldOfView, camara.CameraSubject = Enum.CameraType.Custom, 70, humano
@@ -3371,16 +3500,40 @@ local function ponerPiloto(si)
 end
 
 local function volar(sat, dt)
+	if sat ~= satVuelo then return end
 	humano:Move(Vector3.zero)
 	local v = joy.leer()
 	local giro = CFrame.Angles(0, camYaw, 0)
 	local delta = giro:VectorToWorldSpace(v) + UP * vuelo
-	if delta.Magnitude > 0.05 then desplazar(sat, delta * 60 * dt) end
-	local centro = sat:GetPivot().Position
+	if delta.Magnitude > 0.05 then
+		delta *= 60 * dt
+		centroVuelo += delta
+		for _, p in ipairs(cuarto:GetChildren()) do
+			if p:IsA("BasePart") then p.CFrame += delta end
+		end
+		if cuerpo then cuerpo:PivotTo(cuerpo:GetPivot() + delta) end
+	end
+	-- se inclina al acelerar y flota un poco al estar quieto
+	local k = 1 - math.exp(-4 * dt)
+	incX += (v.Z * 0.28 - incX) * k
+	incZ += (-v.X * 0.35 - incZ) * k
+	reloj2 += dt
+	local escala = sat:GetScale()
+	local flota = UP * math.sin(reloj2 * 1.8) * 0.5 * escala
+	local lado = math.sin(reloj2 * 1.1) * 0.025
+	sat:PivotTo(CFrame.new(centroVuelo + flota) * giro * CFrame.Angles(incX, 0, incZ + lado) * giro:Inverse() * rotBase)
+	chorros += dt
+	local fuerte = v.Magnitude > 0.1 or vuelo ~= 0
+	if chorros > (fuerte and 0.07 or 0.2) then
+		chorros = 0
+		for _, x in ipairs({ -3.5, 3.5 }) do
+			chorro(centroVuelo + flota + giro:VectorToWorldSpace(Vector3.new(x, -9, 0)) * escala, (fuerte and 1.6 or 0.8) * escala)
+		end
+	end
 	local mira = giro * CFrame.Angles(camPitch, 0, 0)
 	local camara = workspace.CurrentCamera
-	camara.CameraType, camara.FieldOfView = Enum.CameraType.Scriptable, 70
-	camara.CFrame = CFrame.lookAt(centro - mira.LookVector * 60 * sat:GetScale(), centro)
+	camara.CameraType, camara.FieldOfView = Enum.CameraType.Scriptable, fuerte and 76 or 70
+	camara.CFrame = CFrame.lookAt(centroVuelo - mira.LookVector * 60 * escala, centroVuelo)
 end
 
 UIS.InputBegan:Connect(function(i, enInterfaz)
@@ -3510,4 +3663,28 @@ bVer.Activated:Connect(function()
 end)
 jugador.CharacterAdded:Connect(salir)
 gui.Destroying:Connect(salir)
+
+---------------- AL MORIR O REINICIAR: TODO VUELVE A LO NORMAL ----------------
+local function normalidad()
+	salir()
+	if opt.api.normalidad then opt.api.normalidad() end
+	apagar()
+	menu.Visible, abrir.Visible = false, true
+	game:GetService("GuiService").TouchControlsEnabled = true
+end
+
+local muerte
+local function vigilar(char)
+	if muerte then muerte:Disconnect() muerte = nil end
+	local h = char:WaitForChild("Humanoid", 8)
+	if not h then return end
+	muerte = h.Died:Connect(normalidad)
+	local camara = workspace.CurrentCamera
+	camara.CameraType, camara.FieldOfView, camara.CameraSubject = Enum.CameraType.Custom, 70, h
+end
+jugador.CharacterAdded:Connect(function(char)
+	normalidad()
+	vigilar(char)
+end)
+if jugador.Character then task.spawn(vigilar, jugador.Character) end
 end)()
