@@ -478,6 +478,13 @@ do
 		return v
 	end
 
+	joy.base = base
+	function joy.alternar()
+		forzar = not forzar
+		bJoy.Text = forzar and "Joystick: PROPIO" or "Joystick: AUTO"
+		return forzar
+	end
+
 	function joy.soltar()
 		centrar()
 		devolverTactil()
@@ -833,8 +840,7 @@ local function acomodar()
 	local w = (ancho - 24) / cols
 	local function poner(b, n, y, porFila, anchoCelda)
 		b.Position = UDim2.fromOffset(12 + ((n - 1) % porFila) * anchoCelda, y + math.floor((n - 1) / porFila) * 62)
-		b.Size = UDim2.fromOffset(anchoCelda - 8, 54)
-		b.TextSize = 16
+		b.Size = UDim2.fromOffset(anchoCelda - 8, 54)		b.TextSize = 16
 		b.TextWrapped = true
 	end
 	for n, b in ipairs(normales) do poner(b, n, 4, cols, w) end
@@ -1310,8 +1316,7 @@ function actualizarBucle()
 	elseif not hace_falta and bucle then
 		bucle:Disconnect()
 		bucle = nil
-		for n, copias in pairs(personajes) do
-			for _, d in pairs(copias) do d.copia:Destroy() end
+		for n, copias in pairs(personajes) do			for _, d in pairs(copias) do d.copia:Destroy() end
 			personajes[n] = {}
 		end
 		if camaras[TOTAL] then camaras[TOTAL].modelo.Parent = nil end
@@ -1764,8 +1769,7 @@ ver = function(tabla, i)
 		if toma.cuadros[1].cams[n] then
 			elegida = elegida or n
 			local b = btn(barraCams, UDim2.new(), UDim2.fromOffset(58, 40), "CAM " .. n)
-			b.LayoutOrder = n
-			b.Activated:Connect(function() elegida = n end)
+			b.LayoutOrder = n			b.Activated:Connect(function() elegida = n end)
 		end
 	end
 	viendo, enVivo = v, REP
@@ -2234,8 +2238,7 @@ local conexionSat = RunService.Heartbeat:Connect(function(dt)
 				end
 				local escala = satelite:GetScale()
 				local origen = satelite:GetPivot().Position - Vector3.new(0, 9 * escala, 0)
-				rayo.Color = CREMA
-				local grueso = math.clamp(0.35 * escala, 0.3, 12)
+				rayo.Color = CREMA				local grueso = math.clamp(0.35 * escala, 0.3, 12)
 				rayo.Size = Vector3.new(grueso, grueso, math.min((centro - origen).Magnitude, 2048))
 				rayo.CFrame = CFrame.lookAt((origen + centro) / 2, centro)
 				rayo.Transparency = 0.2
@@ -2680,8 +2683,7 @@ local function impacto(pos, e, mio)
 		local onda = parte7(Vector3.new(0.3, 2, 2), Color3.fromRGB(255, 235, 170), Enum.PartType.Cylinder, Enum.Material.Neon)
 		animar(0.6, mio, function(_, a)
 			onda.Size = Vector3.new(0.3, 2 + 22 * a * e, 2 + 22 * a * e)
-			onda.CFrame = CFrame.new(pos + UP * 0.2) * CFrame.Angles(0, 0, math.rad(90))
-			onda.Transparency = 0.2 + 0.8 * a
+			onda.CFrame = CFrame.new(pos + UP * 0.2) * CFrame.Angles(0, 0, math.rad(90))			onda.Transparency = 0.2 + 0.8 * a
 		end)
 		onda:Destroy()
 	end)
@@ -2975,6 +2977,20 @@ local function boton(x, texto)
 end
 local bSalir, bAmpliar = boton(-215, "Salir"), boton(-105, "Pantallas")
 local bVer, bSaltar = boton(5, "Ver abajo"), boton(115, "Saltar")
+panel.ZIndex = 40
+local function boton2(x, texto)
+	local b = boton(x, texto)
+	b.Position = UDim2.new(0.5, x, 0, 140)
+	return b
+end
+local bPiloto, bAvanzar = boton2(-215, "Modo piloto"), boton2(-105, "Avanzar")
+local bGirar, bCohete = boton2(5, "Girar"), boton2(115, "Cohete")
+local bJoyC = boton2(225, "Joy: AUTO")
+local bArriba = redondo(nuevo("TextButton", panel, UDim2.new(1, -80, 1, -170), UDim2.fromOffset(55, 55), "▲"))
+local bAbajo = redondo(nuevo("TextButton", panel, UDim2.new(1, -80, 1, -105), UDim2.fromOffset(55, 55), "▼"))
+bArriba.Visible, bAbajo.Visible = false, false
+local piloto, vuelo, camYaw, camPitch, dedoCam = false, 0, 0, -0.35, nil
+local tapadas = {}
 local mensaje = nuevo("TextLabel", panel, UDim2.new(0.5, -170, 0, 106), UDim2.fromOffset(340, 28), "")
 mensaje.BackgroundTransparency, mensaje.TextSize = 0.3, 13
 
@@ -2997,11 +3013,12 @@ local function bloque(tam, cf, color, material, padre)
 	return p
 end
 
-local function cartel(p, cara, texto, color)
+local function cartel(p, cara, texto, color, alTocar)
 	local s = Instance.new("SurfaceGui")
 	s.Adornee, s.Face, s.ResetOnSpawn, s.LightInfluence = p, cara, false, 0
 	s.SizingMode, s.CanvasSize = Enum.SurfaceGuiSizingMode.FixedSize, Vector2.new(200, 80)
-	local t = nuevo("TextLabel", s, UDim2.new(), UDim2.fromScale(1, 1), texto)
+	local t = nuevo(alTocar and "TextButton" or "TextLabel", s, UDim2.new(), UDim2.fromScale(1, 1), texto)
+	if alTocar then t.Activated:Connect(alTocar) end
 	t.BackgroundColor3, t.TextSize = color or NEG, 28
 	t.TextWrapped = true
 	s.Parent = jugador.PlayerGui
@@ -3049,21 +3066,39 @@ local function construir(c)
 	end
 	local avanzar = bloque(Vector3.new(3, 0.6, 1.6), en(-2.2, -1.35, -6), Color3.fromRGB(70, 160, 90))
 	local girar = bloque(Vector3.new(3, 0.6, 1.6), en(2.2, -1.35, -6), Color3.fromRGB(60, 120, 200))
-	cartel(avanzar, Enum.NormalId.Top, "AVANZAR", Color3.fromRGB(40, 110, 60))
-	cartel(girar, Enum.NormalId.Top, "GIRAR", Color3.fromRGB(35, 80, 150))
-	tocable(avanzar, function() mover(30, 0) end)
-	tocable(girar, function() mover(0, math.rad(45)) end)
+	cartel(avanzar, Enum.NormalId.Top, "AVANZAR", Color3.fromRGB(40, 110, 60), function() mover(30, 0) end)
+	cartel(girar, Enum.NormalId.Top, "GIRAR", Color3.fromRGB(35, 80, 150), function() mover(0, math.rad(45)) end)
 
 	-- botón de aterrizaje
 	bloque(Vector3.new(2, 2.4, 2), en(8.5, -3.3, -7), NEG)
 	local rojo = bloque(Vector3.new(1.6, 0.8, 1.6), en(8.5, -1.7, -7), Color3.fromRGB(220, 40, 40), Enum.Material.Neon)
-	cartel(rojo, Enum.NormalId.Top, "ATERRIZAR", Color3.fromRGB(150, 25, 25))
-	tocable(rojo, function() aterrizar() end)
+	cartel(rojo, Enum.NormalId.Top, "ATERRIZAR", Color3.fromRGB(150, 25, 25), function() aterrizar() end)
 	-- sillas
 	for _, x in ipairs({ -3, 3 }) do
 		bloque(Vector3.new(2, 0.5, 2), en(x, -3.2, -2), NEG)
 		bloque(Vector3.new(2, 2.6, 0.5), en(x, -1.8, -0.9), NEG)
 		bloque(Vector3.new(0.5, 1.3, 0.5), en(x, -4, -2), GRI)
+	end
+end
+
+---------------- QUE EL SATÉLITE NO ATRAVIESE LA CABINA ----------------
+local function destapar()
+	for p in pairs(tapadas) do p.LocalTransparencyModifier = 0 end
+	table.clear(tapadas)
+end
+
+-- oculta (solo mientras estás dentro) las piezas que se meten en el cuarto
+local function tapar(sat, centro)
+	destapar()
+	for _, p in ipairs(sat:GetDescendants()) do
+		if p:IsA("BasePart") then
+			local cf, t = p.CFrame, p.Size
+			local mitad = (cf.RightVector:Abs() * t.X + cf.UpVector:Abs() * t.Y + cf.LookVector:Abs() * t.Z) / 2
+			local d = (cf.Position - centro - Vector3.new(0, 1, 0)):Abs()			if d.X < mitad.X + 12.5 and d.Y < mitad.Y + 6.5 and d.Z < mitad.Z + 12.5 then
+				p.LocalTransparencyModifier = 1
+				tapadas[p] = true
+			end
+		end
 	end
 end
 
@@ -3178,6 +3213,13 @@ local function salir()
 	table.clear(partes)
 	cuarto:Destroy()
 	if cohete then cohete:Destroy() cohete = nil end
+	destapar()
+	joy.soltar()
+	joy.base.Parent, joy.base.Visible = mandos, false
+	piloto, vuelo, dedoCam = false, 0, nil
+	bPiloto.Text = "Modo piloto"
+	for _, b in ipairs({ bVer, bSaltar, bAmpliar, bAvanzar, bGirar, bCohete }) do b.Visible = true end
+	bArriba.Visible, bAbajo.Visible = false, false
 	cuarto, cuerpo, humano, sg = nil, nil, nil, nil
 	mirando, aterrizando, ocupado, panel.Visible = false, false, false, false
 	bVer.Text = "Ver abajo"
@@ -3189,11 +3231,19 @@ local function salir()
 end
 
 ---------------- MOVER EL SATÉLITE ----------------
+local function desplazar(sat, delta)
+	sat:PivotTo(sat:GetPivot() + delta)
+	for _, p in ipairs(cuarto:GetChildren()) do
+		if p:IsA("BasePart") then p.CFrame += delta end
+	end
+	if cuerpo and cuerpo.Parent then cuerpo:PivotTo(cuerpo:GetPivot() + delta) end
+	if cohete then cohete:PivotTo(cohete:GetPivot() + delta) end
+end
+
 mover = function(distancia, giro)
 	local sat = api.extra.vivos()
-	if not sat or ocupado or not cuarto then return end
+	if not sat or ocupado or aterrizando and not cohete or not cuarto or piloto then return end
 	ocupado = true
-	local centro = sat:GetPivot().Position
 	opt.rumbo = (opt.rumbo or 0) + giro
 	local frente = CFrame.Angles(0, opt.rumbo, 0):VectorToWorldSpace(-Vector3.zAxis)
 	mensaje.Text = distancia > 0 and "Avanzando..." or "Girando rumbo: " .. math.floor(math.deg(opt.rumbo) % 360) .. "°"
@@ -3201,13 +3251,9 @@ mover = function(distancia, giro)
 		local hecho = 0
 		while hecho < distancia and cuarto and sat.Parent do
 			local paso = math.min(RunService.Heartbeat:Wait() * 25, distancia - hecho)
+			if not cuarto then break end
 			hecho += paso
-			local delta = frente * paso
-			sat:PivotTo(sat:GetPivot() + delta)
-			for _, p in ipairs(cuarto:GetChildren()) do
-				if p:IsA("BasePart") then p.CFrame += delta end
-			end
-			if cuerpo and cuerpo.Parent then cuerpo:PivotTo(cuerpo:GetPivot() + delta) end
+			desplazar(sat, frente * paso)
 		end
 		ocupado = false
 	end)
@@ -3223,13 +3269,17 @@ local function hacerCohete(pos)
 		return p
 	end
 	local pie = CFrame.Angles(0, 0, math.rad(90))
-	m.PrimaryPart = pz(Vector3.new(6, 3.6, 3.6), pie, CRE, Enum.PartType.Cylinder)
-	pz(Vector3.new(3.4, 3.4, 3.4), CFrame.new(0, 3, 0), NEG, Enum.PartType.Ball)
-	pz(Vector3.new(1.4, 1.4, 1.4), CFrame.new(0, 0.8, 1.4), Color3.fromRGB(150, 210, 255), Enum.PartType.Ball, Enum.Material.Neon)
-	for i = 0, 3 do
-		pz(Vector3.new(0.3, 2.6, 1.8), CFrame.Angles(0, i * math.pi / 2, 0) * CFrame.new(0, -2.6, 2.2), NEG)
+	local CIL, ROJO = Enum.PartType.Cylinder, Color3.fromRGB(190, 45, 40)
+	m.PrimaryPart = pz(Vector3.new(5, 2.6, 2.6), pie, CRE, CIL)
+	for _, y in ipairs({ -2.1, 2.1 }) do pz(Vector3.new(0.4, 2.75, 2.75), CFrame.new(0, y, 0) * pie, ROJO, CIL) end
+	for i, d in ipairs({ 2.2, 1.6, 1, 0.5 }) do -- punta escalonada
+		pz(Vector3.new(0.55, d, d), CFrame.new(0, 2.25 + i * 0.5, 0) * pie, ROJO, CIL)
 	end
-	pz(Vector3.new(1.2, 2.2, 2.2), CFrame.new(0, -3.5, 0) * pie, GRI, Enum.PartType.Cylinder)
+	pz(Vector3.new(1, 1, 1), CFrame.new(0, 0.8, 1), Color3.fromRGB(90, 170, 230), Enum.PartType.Ball, Enum.Material.Glass)
+	for i = 0, 3 do
+		pz(Vector3.new(0.25, 1.9, 1.2), CFrame.Angles(0, i * math.pi / 2, 0) * CFrame.new(0, -2.4, 1.8), ROJO)
+	end
+	pz(Vector3.new(0.8, 1.7, 1.7), CFrame.new(0, -3, 0) * pie, GRI, CIL)
 	m.Parent = workspace
 	return m
 end
@@ -3249,6 +3299,10 @@ local function descender()
 	panel.Visible = false
 	cerrarGrande()
 	if cuerpo then cuerpo:Destroy() cuerpo = nil end
+	destapar()
+	joy.soltar()
+	local sat = api.extra.vivos()
+	if sat then mio:PivotTo(mio:GetPivot().Rotation + sat:GetPivot().Position - UP * (12 * sat:GetScale() + 8)) end
 	local camara = workspace.CurrentCamera
 	camara.CameraType = Enum.CameraType.Scriptable
 	local desde = mio:GetPivot().Position
@@ -3287,10 +3341,63 @@ aterrizar = function()
 	if aterrizando or ocupado or not cuarto then return end
 	aterrizando = true
 	local sat = api.extra.vivos()
-	if not sat then return end
-	cohete = hacerCohete(sat:GetPivot().Position + Vector3.new(-7, -0.3, 6))
+	if not sat then aterrizando = false return end
+	cohete = hacerCohete(sat:GetPivot().Position + Vector3.new(-7, -1, 6))
 	mensaje.Text = "Entra al cohete (camina hasta él)"
 end
+
+---------------- MODO PILOTO ----------------
+local function ponerPiloto(si)
+	local sat = api.extra.vivos()
+	if not cuarto or not sat or not cuerpo then return end
+	piloto, mirando, vuelo, dedoCam = si, false, 0, nil
+	bVer.Text = "Ver abajo"
+	bPiloto.Text = si and "Volver a cabina" or "Modo piloto"
+	for _, b in ipairs({ bVer, bSaltar, bAmpliar, bAvanzar, bGirar, bCohete }) do b.Visible = not si end
+	bArriba.Visible, bAbajo.Visible = si, si
+	local raizCuerpo = cuerpo:FindFirstChild("HumanoidRootPart")
+	if raizCuerpo then raizCuerpo.Anchored = si end
+	if si then
+		cerrarGrande()
+		destapar() -- desde fuera el satélite se ve completo
+		camYaw, camPitch = opt.rumbo or 0, -0.35
+		mensaje.Text = "Joystick: volar. ▲▼: altura. Desliza: girar vista"
+	else
+		tapar(sat, sat:GetPivot().Position)
+		local camara = workspace.CurrentCamera
+		camara.CameraType, camara.FieldOfView, camara.CameraSubject = Enum.CameraType.Custom, 70, humano
+		mensaje.Text = "Toca las teclas, la pantalla o el botón rojo"
+	end
+end
+
+local function volar(sat, dt)
+	humano:Move(Vector3.zero)
+	local v = joy.leer()
+	local giro = CFrame.Angles(0, camYaw, 0)
+	local delta = giro:VectorToWorldSpace(v) + UP * vuelo
+	if delta.Magnitude > 0.05 then desplazar(sat, delta * 60 * dt) end
+	local centro = sat:GetPivot().Position
+	local mira = giro * CFrame.Angles(camPitch, 0, 0)
+	local camara = workspace.CurrentCamera
+	camara.CameraType, camara.FieldOfView = Enum.CameraType.Scriptable, 70
+	camara.CFrame = CFrame.lookAt(centro - mira.LookVector * 60 * sat:GetScale(), centro)
+end
+
+UIS.InputBegan:Connect(function(i, enInterfaz)
+	if piloto and not enInterfaz and esToque(i) and i.Position.X > obtenerCamara().ViewportSize.X * 0.4 then dedoCam = i end
+end)
+UIS.InputChanged:Connect(function(i)
+	if piloto and mismoDedo(dedoCam, i) then
+		camYaw -= i.Delta.X * GIRO
+		camPitch = math.clamp(camPitch - i.Delta.Y * GIRO, -1.3, 0.6)
+	end
+end)
+UIS.InputEnded:Connect(function(i)
+	if dedoCam and (i == dedoCam or i.UserInputType == Enum.UserInputType.MouseButton1) then dedoCam = nil end
+	if esToque(i) then vuelo = 0 end
+end)
+bArriba.InputBegan:Connect(function(i) if esToque(i) then vuelo = 1 end end)
+bAbajo.InputBegan:Connect(function(i) if esToque(i) then vuelo = -1 end end)
 
 ---------------- ENTRAR ----------------
 local function entrar()
@@ -3306,6 +3413,8 @@ local function entrar()
 	cuarto = Instance.new("Folder")
 	cuarto.Name, cuarto.Parent = "Repeticion", workspace
 	construir(centro)
+	tapar(sat, centro)
+	joy.base.Parent = panel
 	cuerpo = copiar(char)
 	for _, x in ipairs(cuerpo:GetDescendants()) do
 		if x:IsA("LuaSourceContainer") or x:IsA("Sound") then
@@ -3335,9 +3444,10 @@ local function entrar()
 	local reloj, turno = 0, 0
 	conexion = RunService.Heartbeat:Connect(function(dt)
 		local satelite = api.extra.vivos()
-		if not satelite or (cuerpo and (not cuerpo.Parent or humano.Health <= 0)) then salir() return end
+		if activa or not satelite or (cuerpo and (not cuerpo.Parent or humano.Health <= 0)) then salir() return end
 		if not cuerpo then return end
-		local mando = controles and controles:GetMoveVector() or Vector3.zero
+		if piloto then volar(satelite, dt) end
+		local mando = piloto and Vector3.zero or joy.leer()
 		local _, giro = camara.CFrame:ToEulerAnglesYXZ()
 		humano:Move(CFrame.Angles(0, giro, 0):VectorToWorldSpace(mando), false)
 		if salto then salto, humano.Jump = false, true end
@@ -3345,13 +3455,13 @@ local function entrar()
 			local anda = mando.Magnitude > 0.1
 			if anda and not caminar.IsPlaying then caminar:Play() elseif not anda and caminar.IsPlaying then caminar:Stop() end
 		end
-		if mirando then
+		if mirando and not piloto then
 			local ojo = satelite:GetPivot().Position - Vector3.new(0, 12 * satelite:GetScale(), 0)
 			camara.CameraType = Enum.CameraType.Scriptable
 			camara.CFrame = CFrame.lookAt(ojo, raizReal.Position + Vector3.new(0.1, 0, 0))
 			camara.FieldOfView = math.clamp(2000 / math.max((ojo - raizReal.Position).Magnitude, 1), 8, 70)
 		end
-		if cohete and (cuerpo:GetPivot().Position - cohete:GetPivot().Position).Magnitude < 5 then
+		if not piloto and cohete and (cuerpo:GetPivot().Position - cohete:GetPivot().Position).Magnitude < 5 then
 			task.spawn(descender)
 			return
 		end
@@ -3379,6 +3489,11 @@ aviso.Activated:Connect(function()
 	end
 end)
 bSalir.Activated:Connect(salir)
+bPiloto.Activated:Connect(function() ponerPiloto(not piloto) end)
+bAvanzar.Activated:Connect(function() mover(30, 0) end)
+bGirar.Activated:Connect(function() mover(0, math.rad(45)) end)
+bCohete.Activated:Connect(function() aterrizar() end)
+bJoyC.Activated:Connect(function() bJoyC.Text = joy.alternar() and "Joy: PROPIO" or "Joy: AUTO" end)
 bSaltar.Activated:Connect(function() salto = true end)
 bAmpliar.Activated:Connect(function()
 	if grande.Visible then cerrarGrande() return end
