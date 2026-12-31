@@ -2300,73 +2300,216 @@ gui.Destroying:Connect(function()
 	end
 	efecto:Destroy()
 end)
----------------- PARTE 7: ROBOTS EN VIDEOLLAMADA ----------------
+---------------- PARTE 7: ROBOTS FOTÓGRAFOS ----------------
+-- Para agregar partes nuevas: se pegan AL FINAL del código y usan opt.api
 ;(function()
-local activos, pantallasOn = false, true
-local robots, gente, actores = {}, {}, {}
-local carpeta, conexion, grande
-local reloj, relojGente, relojVista = 0, 9, 0
-local TAM = { { "Mini", 2.5 }, { "Pequeño", 4 }, { "Persona", 5.3 }, { "Grande", 7.8 }, { "Gigante", 10.5 } }
-local iTam, esc = 3, 5.3 / 5.95 -- el robot base mide 5.95 studs
 local UP = Vector3.yAxis
 local NEG, CRE, GRI = Color3.fromRGB(20, 20, 20), Color3.fromRGB(225, 215, 190), Color3.fromRGB(105, 100, 92)
 
----------------- PESTAÑA ----------------
-local tab = btn(fondo, UDim2.new(), UDim2.new(), "Robots")
-tabs[7] = tab
-for i, t in ipairs(tabs) do
-	t.Position, t.Size, t.TextSize = UDim2.new((i - 1) / 7, 1, 0, 100), UDim2.new(1 / 7, -2, 0, 40), 11
+---------------- EXTENSIÓN: PESTAÑAS NUEVAS ----------------
+opt.api = { gui = gui, menu = menu }
+function opt.api.nuevaPestana(nombre, ordenar)
+	local id = #tabs + 1
+	tabs[id] = btn(fondo, UDim2.new(), UDim2.new(), nombre)
+	local function repartir()
+		for i, t in ipairs(tabs) do
+			t.Position, t.Size, t.TextSize = UDim2.new((i - 1) / #tabs, 1, 0, 100), UDim2.new(1 / #tabs, -2, 0, 40), 11
+		end
+	end
+	repartir()
+	local anterior = acomodar
+	acomodar = function()
+		if pestana ~= id then
+			for _, x in ipairs(menu:GetChildren()) do
+				if x:IsA("GuiObject") then x.Visible = false end
+			end
+			anterior()
+			menu.Position = UDim2.new()
+			repartir()
+			return
+		end
+		for _, x in ipairs(menu:GetChildren()) do
+			if x:IsA("GuiObject") then x.Visible = false end
+		end
+		for _, p in ipairs(pantallas) do
+			p.marco.Visible, p.marco.Position = false, UDim2.fromOffset(0, -5000)
+		end
+		local ancho = math.max(scroll.AbsoluteSize.X, 300)
+		local alto = ordenar(ancho)
+		menu.Position = UDim2.new() -- esto arregla la pestaña corrida hacia un lado
+		menu.Size = UDim2.fromOffset(ancho, alto)
+		scroll.CanvasSize = UDim2.fromOffset(0, alto + 20)
+		for i, t in ipairs(tabs) do
+			estilo(t, i == id and MARINO or CLARO, i == id and BLANCO or TEXTO)
+		end
+		repartir()
+	end
+	tabs[id].Activated:Connect(function()
+		pestana = id
+		scroll.CanvasPosition = Vector2.zero
+		acomodar()
+	end)
+	return id
 end
-local bOn = btn(menu, UDim2.new(), UDim2.new(), "Robots: OFF")
-local bPant = btn(menu, UDim2.new(), UDim2.new(), "Videollamada: ON")
-local bOtro = btn(menu, UDim2.new(), UDim2.new(), "Buscar otro objetivo")
-local bTam = btn(menu, UDim2.new(), UDim2.new(), "Tamaño: Persona")
-local ayuda = nuevo("TextLabel", menu, UDim2.new(), UDim2.new(), "Toca la cabeza de un robot para ver su pantalla en grande.")
-ayuda.BackgroundTransparency, ayuda.TextColor3, ayuda.TextWrapped = 1, TEXTO, true
-local mios = { bOn, bPant, bOtro, bTam, ayuda }
-for _, b in ipairs({ bOn, bPant, bOtro, bTam }) do estilo(b) end
-for _, b in ipairs(mios) do b.Visible = false end
 
-local anterior = acomodar
-acomodar = function()
-	if pestana ~= 7 then
-		anterior()
-		return
-	end
-	for _, x in ipairs(menu:GetChildren()) do
-		if x:IsA("GuiObject") then x.Visible = false end
-	end
-	for _, p in ipairs(pantallas) do
-		p.marco.Visible, p.marco.Position = false, UDim2.fromOffset(0, -5000)
-	end
-	local ancho = math.max(scroll.AbsoluteSize.X, 300)
-	for i, b in ipairs(mios) do
-		b.Visible = true
-		b.Position, b.Size = UDim2.fromOffset(12, 8 + (i - 1) * 62), UDim2.fromOffset(ancho - 24, 54)
-	end
-	menu.Size = UDim2.fromOffset(ancho, 322)
-	scroll.CanvasSize = UDim2.fromOffset(0, 332)
-	for i, t in ipairs(tabs) do
-		estilo(t, i == 7 and MARINO or CLARO, i == 7 and BLANCO or TEXTO)
-	end
+---------------- ESTADO ----------------
+local TAM = { { "Mini", 2.5 }, { "Pequeño", 4 }, { "Persona", 5.3 }, { "Grande", 7.8 }, { "Gigante", 10.5 } }
+local ALCANCES = { 2000, 1000, 500, 250, 100 }
+local iTam, alcance = 4, 500
+local robots, extras, fotos = {}, {}, {}
+local carpeta, turno, estado = nil, 0, "libre"
+local idRobots
+
+local function yo()
+	local char = jugador.Character
+	return char and char:FindFirstChild("HumanoidRootPart")
 end
-tab.Activated:Connect(function()
-	pestana = 7
-	scroll.CanvasPosition = Vector2.zero
-	acomodar()
+
+---------------- INTERFAZ ----------------
+local function boton(texto)
+	local b = btn(menu, UDim2.new(), UDim2.new(), texto)
+	estilo(b)
+	b.Visible = false
+	return b
+end
+local bLanzar, bRecoger7 = boton("Lanzar robots"), boton("Recoger robots")
+local bAlc = {}
+for i, a in ipairs(ALCANCES) do bAlc[i] = boton(a .. " studs") end
+local bTam = boton("Tamaño: Grande")
+local info = nuevo("TextLabel", menu, UDim2.new(), UDim2.new(), "Lanza los robots para fotografiar a los personajes.")
+info.BackgroundTransparency, info.TextColor3, info.TextWrapped, info.Visible = 1, TEXTO, true, false
+
+local visor = btn(gui, UDim2.fromScale(0.15, 0.15), UDim2.fromScale(0.7, 0.7), "")
+visor.ZIndex, visor.Visible, visor.BackgroundColor3 = 60, false, CRE
+local enVisor
+local function cerrarFoto()
+	if enVisor then enVisor.vista.Parent = enVisor.carta end
+	enVisor, visor.Visible = nil, false
+end
+visor.Activated:Connect(cerrarFoto)
+
+idRobots = opt.api.nuevaPestana("Robots", function(ancho)
+	local y = 8
+	local function fila(lista, cols, alto)
+		local w = (ancho - 24) / cols
+		for n, b in ipairs(lista) do
+			b.Visible = true
+			b.Position = UDim2.fromOffset(12 + ((n - 1) % cols) * w, y + math.floor((n - 1) / cols) * (alto + 8))
+			b.Size = UDim2.fromOffset(w - 6, alto)
+		end
+		y += math.ceil(#lista / cols) * (alto + 8)
+	end
+	fila({ bLanzar, bRecoger7 }, 2, 52)
+	fila(bAlc, 5, 40)
+	fila({ bTam }, 1, 44)
+	fila({ info }, 1, 36)
+	local cartas = {}
+	for _, f in ipairs(fotos) do table.insert(cartas, f.carta) end
+	fila(cartas, 3, 110)
+	for i, b in ipairs(bAlc) do
+		estilo(b, ALCANCES[i] == alcance and MARINO or CLARO, ALCANCES[i] == alcance and BLANCO or TEXTO)
+	end
+	return y
 end)
+local function refrescar()
+	if menu.Visible and pestana == idRobots then acomodar() end
+end
+---------------- FOTOS ----------------
+local function copiar(x)
+	local antes = x.Archivable
+	x.Archivable = true
+	local c = x:Clone()
+	x.Archivable = antes
+	return c
+end
 
----------------- CUERPO ----------------
-local function crearRobot(pos, nombre)
-	local r = { piezas = {}, partes = {}, cfs = {}, pos = pos, mira = Vector3.zAxis, sentado = 0, rueda = 0 }
+local function tomarFoto(m, r)
+	local c = copiar(m)
+	if not c then return end
+	for _, x in ipairs(c:GetDescendants()) do
+		if x:IsA("LuaSourceContainer") or x:IsA("Sound") then
+			x:Destroy()
+		elseif x:IsA("BasePart") then
+			x.Anchored = true
+		end
+	end
+	local carta = btn(menu, UDim2.new(), UDim2.new(), "")
+	carta.Visible, carta.BackgroundColor3 = false, CRE
+	local v = nuevo("ViewportFrame", carta, UDim2.new(), UDim2.fromScale(1, 1))
+	v.BackgroundTransparency, v.ZIndex = 1, 61
+	v.Ambient, v.LightColor = Color3.fromRGB(190, 190, 190), Color3.new(1, 1, 1)
+	local mundo = Instance.new("WorldModel", v)
+	c.Parent = mundo
+	local lente = Instance.new("Camera", v)
+	v.CurrentCamera, lente.FieldOfView = lente, 40
+	local centroM, tam = c:GetBoundingBox()
+	local cara = c:FindFirstChild("Head")
+	local frente = (cara and cara.CFrame or centroM).LookVector
+	local lejos = math.max(tam.X, tam.Y, tam.Z) * 1.6
+	lente.CFrame = CFrame.lookAt(centroM.Position + frente * lejos, centroM.Position)
+	local nombre = nuevo("TextLabel", v, UDim2.new(0, 0, 1, -18), UDim2.new(1, 0, 0, 18), m.Name)
+	nombre.BackgroundTransparency, nombre.TextSize, nombre.ZIndex = 0.3, 11, 62
+	local f = { carta = carta, vista = v }
+	table.insert(fotos, f)
+	if #fotos > 30 then
+		if enVisor == fotos[1] then cerrarFoto() end
+		fotos[1].carta:Destroy()
+		table.remove(fotos, 1)
+	end
+	carta.Activated:Connect(function()
+		cerrarFoto()
+		enVisor, visor.Visible = f, true
+		v.Parent = visor
+	end)
+	if r and r.sg.Parent then -- la tele del robot muestra su última foto
+		r.sg:ClearAllChildren()
+		local copia = v:Clone()
+		copia.CurrentCamera = copia:FindFirstChildOfClass("Camera")
+		copia.BackgroundTransparency, copia.BackgroundColor3 = 0, CRE
+		copia.Parent = r.sg
+	end
+	refrescar()
+end
+
+---------------- CUERPO DEL ROBOT ----------------
+local function parte7(tam, color, forma, material)
+	local p = Instance.new("Part")
+	if forma then p.Shape = forma end
+	p.Size, p.Color, p.Material = tam, color, material or Enum.Material.SmoothPlastic
+	p.Anchored, p.CanCollide, p.CanTouch, p.CanQuery, p.CastShadow = true, false, false, false, false
+	p.Parent = carpeta
+	return p
+end
+
+local function pintar(r)
+	local e = math.max(r.esc * r.crece, 0.02)
+	local base = CFrame.lookAt(r.pos, r.pos + r.mira)
+	local cintura = CFrame.new(0, 1.5 * e, 0)
+	local venia = cintura * CFrame.Angles(-r.venia, 0, 0) * cintura:Inverse()
+	for i, d in ipairs(r.piezas) do
+		local off = d.off
+		if d.tipo == "puerta" then
+			off = CFrame.new(0, 1.8, -0.76) * CFrame.Angles(-r.puerta * 1.9, 0, 0) * CFrame.new(0, 0.55, 0)
+		end
+		off = off.Rotation + off.Position * e
+		if d.tipo == "rueda" then
+			r.cfs[i] = base * off * CFrame.Angles(r.rueda, 0, 0)
+		elseif d.tipo then
+			r.cfs[i] = base * venia * off
+		else
+			r.cfs[i] = base * off
+		end
+		if r.ultimo ~= e then r.partes[i].Size = d.tam * e end
+	end
+	r.ultimo = e
+	workspace:BulkMoveTo(r.partes, r.cfs, Enum.BulkMoveMode.FireCFrameChanged)
+end
+
+local function crearRobot(pos, mira, esc)
+	local r = { piezas = {}, partes = {}, cfs = {}, pos = pos, mira = mira, esc = esc, crece = 0.05, rueda = 0, venia = 0, puerta = 0 }
 	local function pz(tam, color, off, forma, tipo)
-		local p = Instance.new("Part")
-		if forma then p.Shape = forma end
-		p.Size, p.Color, p.Material = tam, color, Enum.Material.SmoothPlastic
-		p.Anchored, p.CanCollide, p.CanTouch, p.CanQuery, p.CastShadow = true, false, false, false, false
-		p.Parent = carpeta
+		local p = parte7(tam, color, forma)
 		table.insert(r.piezas, { off = off, tipo = tipo, tam = tam })
-		p.Size = tam * esc
 		table.insert(r.partes, p)
 		return p
 	end
@@ -2378,378 +2521,294 @@ local function crearRobot(pos, nombre)
 	end
 	pz(Vector3.new(1.8, 0.2, 0.2), GRI, CFrame.new(0, 0.7, 0))
 	pz(Vector3.new(0.9, 0.3, 0.3), GRI, CFrame.new(0, 1.2, 0) * vert, CIL)
-	pz(Vector3.new(1.8, 1.4, 1.4), CRE, CFrame.new(0, 2.4, 0) * vert, CIL, "torso")
+	pz(Vector3.new(1.8, 1.5, 1.5), CRE, CFrame.new(0, 2.4, 0) * vert, CIL, "torso")
+	pz(Vector3.new(1, 1, 0.04), NEG, CFrame.new(0, 2.35, -0.73), nil, "torso") -- hueco de la barriga
+	pz(Vector3.new(1.1, 1.1, 0.1), GRI, CFrame.new(0, 2.35, -0.76), nil, "puerta")
 	for _, x in ipairs({ -1, 1 }) do
-		pz(Vector3.new(0.18, 1.5, 0.18), NEG, CFrame.new(x * 0.9, 2.45, 0) * CFrame.Angles(0, 0, x * 0.25), nil, "torso")
-		pz(Vector3.new(0.18, 0.55, 0.18), GRI, CFrame.new(x * 1.08, 1.55, -0.15) * CFrame.Angles(0.7, 0, 0), nil, "torso")
-		pz(Vector3.new(0.18, 0.18, 0.45), GRI, CFrame.new(x * 1.08, 1.35, -0.45), nil, "torso")
+		pz(Vector3.new(0.18, 1.5, 0.18), NEG, CFrame.new(x * 0.95, 2.45, 0) * CFrame.Angles(0, 0, x * 0.25), nil, "torso")
+		pz(Vector3.new(0.18, 0.55, 0.18), GRI, CFrame.new(x * 1.13, 1.55, -0.15) * CFrame.Angles(0.7, 0, 0), nil, "torso")
+		pz(Vector3.new(0.18, 0.18, 0.45), GRI, CFrame.new(x * 1.13, 1.35, -0.45), nil, "torso")
 		pz(Vector3.new(0.08, 0.9, 0.08), NEG, CFrame.new(x * 0.4, 5.5, 0) * CFrame.Angles(0, 0, -x * 0.5), nil, "torso")
 	end
 	r.cabeza = pz(Vector3.new(2.4, 1.8, 1.4), NEG, CFrame.new(0, 4.25, 0), nil, "torso")
-	r.tv = pz(Vector3.new(2.1, 1.5, 0.05), GRI, CFrame.new(0, 4.25, -0.73), nil, "torso")
-
-	-- pantalla: va DENTRO del televisor y se mueve con él
+	local tv = pz(Vector3.new(2.1, 1.5, 0.05), GRI, CFrame.new(0, 4.25, -0.73), nil, "torso")
 	local sg = Instance.new("SurfaceGui")
-	sg.Name, sg.ResetOnSpawn, sg.Adornee, sg.Face = "TeleRobot", false, r.tv, Enum.NormalId.Front
+	sg.Name, sg.ResetOnSpawn, sg.Adornee, sg.Face = "TeleRobot", false, tv, Enum.NormalId.Front
 	sg.SizingMode, sg.CanvasSize, sg.LightInfluence = Enum.SurfaceGuiSizingMode.FixedSize, Vector2.new(280, 200), 0
-	sg.Enabled = pantallasOn
-	local cielo = nuevo("Frame", sg, UDim2.new(), UDim2.fromScale(1, 1))
-	cielo.BackgroundColor3 = Color3.fromRGB(150, 190, 220)
-	local v = nuevo("ViewportFrame", cielo, UDim2.new(), UDim2.fromScale(1, 1))
-	v.BackgroundTransparency = 1
-	v.Ambient, v.LightColor = Color3.fromRGB(180, 180, 180), Color3.new(1, 1, 1)
-	local mundo = Instance.new("WorldModel", v)
-	local lente = Instance.new("Camera", v)
-	v.CurrentCamera = lente
-	local titulo = nuevo("TextLabel", cielo, UDim2.new(), UDim2.new(1, 0, 0, 24), "")
-	titulo.BackgroundTransparency, titulo.TextSize = 0.4, 16
 	sg.Parent = jugador.PlayerGui
-	r.sg, r.fondoTV, r.vista, r.mundo, r.lente, r.titulo, r.nombre = sg, cielo, v, mundo, lente, titulo, nombre
+	r.sg = sg
+	table.insert(robots, r)
+	pintar(r)
 	return r
 end
 
-local function suelo(r, meta)
+---------------- ANIMACIONES ----------------
+local function animar(dur, mio, f)
+	local t = 0
+	while t < dur do
+		local dt = RunService.Heartbeat:Wait()
+		if mio ~= turno then return false end
+		t += dt
+		local a = math.min(t / dur, 1)
+		f(a * a * (3 - 2 * a), a)
+	end
+	return mio == turno
+end
+
+local function suelo(p)
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
-	local fuera = { carpeta, jugador.Character }
-	for _, m in ipairs(gente) do table.insert(fuera, m) end
-	params.FilterDescendantsInstances, params.RespectCanCollide = fuera, true
-	local g = workspace:Raycast(meta + UP * 4, -UP * 60, params)
-	r.piso = g and g.Position.Y or r.piso
+	params.FilterDescendantsInstances, params.RespectCanCollide = { carpeta, jugador.Character }, true
+	local g = workspace:Raycast(p + UP * 5, -UP * 80, params)
+	return g and Vector3.new(p.X, g.Position.Y, p.Z) or p
 end
 
-local function mover(r, meta, mirarA, sentar, dt)
-	local plano = Vector3.new(meta.X, r.piso or meta.Y, meta.Z)
-	local antes = r.pos
-	local delta = plano - r.pos
-	local paso = math.min(delta.Magnitude, 20 * dt)
-	if delta.Magnitude > 0.05 then
-		r.pos += delta.Unit * paso
-	end
-	local avance = (r.pos - antes) * Vector3.new(1, 0, 1)
-	local hacia = (mirarA and (mirarA - r.pos) or avance) * Vector3.new(1, 0, 1)
-	if hacia.Magnitude > 0.01 then
-		local n = r.mira:Lerp(hacia.Unit, 1 - math.exp(-8 * dt))
-		r.mira = n.Magnitude > 0.05 and n.Unit or hacia.Unit
-	end
-	r.rueda -= math.min(avance.Magnitude, 2) / 0.7
-	r.sentado += ((sentar and 1 or 0) - r.sentado) * (1 - math.exp(-5 * dt))
-	r.base = CFrame.lookAt(r.pos, r.pos + r.mira)
-	local bajar = CFrame.new(0, -0.8 * r.sentado * esc, 0)
-	for i, d in ipairs(r.piezas) do
-		local off = d.off.Rotation + d.off.Position * esc
-		if d.tipo == "rueda" then
-			r.cfs[i] = r.base * off * CFrame.Angles(r.rueda, 0, 0)
-		elseif d.tipo == "torso" then
-			r.cfs[i] = r.base * bajar * off
-		else
-			r.cfs[i] = r.base * off
-		end
-	end
-	workspace:BulkMoveTo(r.partes, r.cfs, Enum.BulkMoveMode.FireCFrameChanged)
+local function plano(v, porDefecto)
+	v *= Vector3.new(1, 0, 1)
+	return v.Magnitude > 0.1 and v.Unit or porDefecto
 end
 
----------------- QUÉ VE CADA ROBOT (poco mapa = poco lag) ----------------
-local function copiar(x)
-	local antes = x.Archivable
-	x.Archivable = true
-	local c = x:Clone()
-	x.Archivable = antes
-	return c
-end
-
-local function copiarMapa(r, ojo)
-	r.centro = ojo
-	for _, x in ipairs(r.mundo:GetChildren()) do
-		if x:IsA("BasePart") then x:Destroy() end
-	end
-	local params = OverlapParams.new()
-	params.FilterType, params.FilterDescendantsInstances = Enum.RaycastFilterType.Exclude, { carpeta, table.unpack(gente) }
-	local n = 0
-	local cercanas = workspace:GetPartBoundsInRadius(ojo, 45, params)
-	table.sort(cercanas, function(a, b) -- primero el suelo, las paredes y lo cercano
-		return (a.Position - ojo).Magnitude - a.Size.Magnitude / 2 < (b.Position - ojo).Magnitude - b.Size.Magnitude / 2
+local function rodar(r, meta, dur, mio, salto)
+	local desde, antes = r.pos, r.pos
+	r.mira = plano(meta - desde, r.mira)
+	return animar(dur, mio, function(a)
+		r.pos = desde:Lerp(meta, a) + UP * math.sin(a * math.pi) * (salto or 0)
+		r.rueda -= (r.pos - antes).Magnitude / 0.7
+		antes = r.pos
+		pintar(r)
 	end)
-	for _, p in ipairs(cercanas) do
-		if n >= 90 then break end
-		if p.Transparency < 1 and not p:IsA("Terrain") then
-			local c = copiar(p)
-			if not c then continue end
-			for _, h in ipairs(c:GetChildren()) do
-				if not (h:IsA("DataModelMesh") or h:IsA("Decal")) then h:Destroy() end
-			end
-			c.Anchored, c.Parent = true, r.mundo
-			n += 1
-		end
-	end
 end
 
-local function actor(r, m)
-	local a = actores[r][m]
-	if a then return a end
-	local c = copiar(m)
-	if not c then return nil end
-	local orig, copias = {}, {}
-	for _, x in ipairs(m:GetDescendants()) do
-		if x:IsA("BasePart") and x.Archivable then table.insert(orig, x) end
-	end
-	for _, x in ipairs(c:GetDescendants()) do
-		if x:IsA("BasePart") then
-			x.Anchored = true
-			table.insert(copias, x)
-		elseif x:IsA("LuaSourceContainer") or x:IsA("JointInstance") or x:IsA("WeldConstraint") or x:IsA("Sound") then
-			x:Destroy()
-		elseif x:IsA("Humanoid") then
-			x.RequiresNeck, x.BreakJointsOnDeath, x.EvaluateStateMachine = false, false, false
-			x.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
-		end
-	end
-	c.Parent = r.mundo
-	a = { modelo = c, orig = orig, copias = copias }
-	actores[r][m] = a
-	return a
+local function puerta(r, meta, mio)
+	local desde = r.puerta
+	return animar(0.4, mio, function(a)
+		r.puerta = desde + (meta - desde) * a
+		pintar(r)
+	end)
 end
 
-local function filmar(pantalla, otro) -- la pantalla muestra lo que ve el otro
-	local ojo = (otro.base * CFrame.new(0, (4.25 - 0.8 * otro.sentado) * esc, -0.9 * esc)).Position
-	local foco = otro.foco
-	if not foco or (foco - ojo).Magnitude < 1 then foco = ojo + otro.base.LookVector end
-	pantalla.lente.CFrame = CFrame.lookAt(ojo, foco)
-	pantalla.titulo.Text = "● " .. otro.nombre
-	if not pantalla.centro or (ojo - pantalla.centro).Magnitude > 20 then copiarMapa(pantalla, ojo) end
-	local n, vistos = 0, {}
-	local orden = table.clone(gente)
-	local function lejania(m)
-		local p = m:FindFirstChild("HumanoidRootPart")
-		return p and (p.Position - foco).Magnitude or math.huge
-	end
-	table.sort(orden, function(a, b) return lejania(a) < lejania(b) end)
-	for _, m in ipairs(orden) do
-		local raizM = m:FindFirstChild("HumanoidRootPart")
-		if n < 3 and raizM and (raizM.Position - ojo).Magnitude < 40 then
-			local a = actor(pantalla, m)
-			if a then
-				n += 1
-				vistos[m] = true
-				for i, x in ipairs(a.orig) do
-					if a.copias[i] then a.copias[i].CFrame = x.CFrame end
-				end
-			end
-		end
-	end
-	for m, a in pairs(actores[pantalla]) do
-		if not vistos[m] then
-			a.modelo:Destroy()
-			actores[pantalla][m] = nil
-		end
-	end
+local function barriga(r)
+	return (CFrame.lookAt(r.pos, r.pos + r.mira) * CFrame.new(0, 1.6 * r.esc, -0.2 * r.esc)).Position
 end
 
----------------- CEREBRO ----------------
-local meta, esperando, visitados, angulo = nil, 0, {}, 0
-local function buscar()
-	local mejor, cerca = nil, 150
-	for _, m in ipairs(gente) do
-		local raizM = m:FindFirstChild("HumanoidRootPart")
-		if raizM and m ~= jugador.Character and not visitados[m] then
-			local d = (raizM.Position - robots[1].pos).Magnitude
-			if d < cerca then mejor, cerca = m, d end
-		end
-	end
-	if not mejor then table.clear(visitados) end
-	return mejor
-end
-
-local mayor = nuevo("Frame", gui, UDim2.new(), UDim2.fromOffset(300, 214))
-mayor.BackgroundColor3, mayor.Visible = Color3.fromRGB(150, 190, 220), false
-
-local function cerrarGrande()
-	if grande then grande.vista.Parent = grande.fondoTV end
-	grande, mayor.Visible = nil, false
-end
-
-local function ponerTeles() -- solo la vista grande (al tocar la cabeza)
-	if not grande then return end
-	local p, visible = workspace.CurrentCamera:WorldToViewportPoint(grande.cabeza.Position + UP * 1.2 * esc)
-	mayor.Visible = visible and not menu.Visible
-	mayor.Position = UDim2.fromOffset(p.X - 150, p.Y - 220)
-end
-
-local function paso(dt)
-	local char = jugador.Character
-	local yo = char and char:FindFirstChild("HumanoidRootPart")
-	local humanoide = char and char:FindFirstChildOfClass("Humanoid")
-	if not yo then return end
-	local explorador, amigo = robots[1], robots[2]
-	reloj += dt
-	relojGente += dt
-	relojVista += dt
-	if relojGente >= 2 then
-		relojGente = 0
-		table.clear(gente)
-		for _, h in ipairs(opt.humanos()) do
-			if h.Parent then table.insert(gente, h.Parent) end
-		end
-	end
-
-	-- el explorador visita objetivos
-	local marcado = objetivo ~= char and raizDe(objetivo) ~= nil
-	if marcado then
-		meta, esperando = objetivo, 0
-	end
-	bOtro.Text = marcado and "Siguiendo al marcado" or "Buscar otro objetivo"
-	local raizM = meta and meta.Parent and meta:FindFirstChild("HumanoidRootPart")
-	if marcado and not raizM then raizM = raizDe(meta) end
-	if not raizM then meta, esperando = buscar(), 0 end
-	local destino, mirar
-	if raizM then
-		local lado = (explorador.pos - raizM.Position) * Vector3.new(1, 0, 1)
-		lado = lado.Magnitude > 0.1 and lado.Unit or Vector3.zAxis
-		destino, mirar = raizM.Position + lado * 8, raizM.Position
-		if not marcado then
-			if (explorador.pos - raizM.Position).Magnitude < 12 then esperando += dt end
-			if esperando > 6 then
-				visitados[meta] = true
-				meta = nil
-			end
-		end
-	else
-		destino = yo.Position + Vector3.new(math.cos(os.clock() * 0.3), 0, math.sin(os.clock() * 0.3)) * 18
-	end
-
-	-- el amigo gira a tu alrededor si caminas y se sienta si te quedas quieto
-	local caminas = humanoide and humanoide.MoveDirection.Magnitude > 0.1 and not yo.Anchored
-	if caminas then angulo += dt * 1.8 end
-	local junto = yo.Position + Vector3.new(math.cos(angulo), 0, math.sin(angulo)) * (4 + 2 * esc)
-
-	if reloj >= 0.2 then
-		reloj = 0
-		suelo(explorador, destino)
-		suelo(amigo, junto)
-	end
-	explorador.foco = raizM and raizM.Position
-	amigo.foco = yo.Position
-	local function llevar(r, meta, mirarA, sentar, centroMeta)
-		if r.salida then -- animación de salida
-			local v = r.salida
-			v.t += dt
-			local a = math.clamp(v.t / v.dur, 0, 1)
-			local final = Vector3.new(meta.X, r.piso or meta.Y, meta.Z)
-			local piso = r.piso
-			r.pos = v.desde:Lerp(final, a * a * (3 - 2 * a))
-			r.piso = r.pos.Y
-			r.mira = CFrame.Angles(0, (1 - a) * math.pi * 4, 0):VectorToWorldSpace(Vector3.zAxis)
-			mover(r, r.pos, nil, false, dt)
-			r.piso = piso
-			if a >= 1 then r.salida = nil end
-			return
-		end
-		-- más de 3 segundos lejos: se teletransporta
-		local lejos = ((r.pos - centroMeta) * Vector3.new(1, 0, 1)).Magnitude > 14
-		r.lejos = lejos and (r.lejos or 0) + dt or 0
-		if r.lejos > 3 then
-			suelo(r, meta)
-			r.pos, r.lejos = Vector3.new(meta.X, r.piso or meta.Y, meta.Z), 0
-		end
-		mover(r, meta, mirarA, sentar, dt)
-	end
-	llevar(explorador, destino, mirar, false, raizM and raizM.Position or yo.Position)
-	llevar(amigo, junto, yo.Position, not caminas and (amigo.pos - junto).Magnitude < 2, yo.Position)
-
-	if relojVista >= 0.15 and (pantallasOn or grande) then
-		relojVista = 0
-		local ojo = workspace.CurrentCamera.CFrame.Position
-		for i, r in ipairs(robots) do -- solo trabaja si estás cerca
-			if grande == r or (pantallasOn and (r.pos - ojo).Magnitude < 90) then
-				local bien, fallo = pcall(filmar, r, robots[3 - i])
-				if not bien then warn("Tele del robot: " .. tostring(fallo)) end
-			end
-		end
-	end
-end
-
----------------- ENCENDER Y APAGAR ----------------
-local function apagarRobots()
-	cerrarGrande()
-	if conexion then conexion:Disconnect() conexion = nil end
-	for _, r in ipairs(robots) do
-		r.sg:Destroy()
-		actores[r] = nil
-	end
-	RunService:UnbindFromRenderStep("RobotsTV")
-	if carpeta then carpeta:Destroy() carpeta = nil end
+local function limpiar()
+	for _, r in ipairs(robots) do r.sg:Destroy() end
 	table.clear(robots)
-	table.clear(gente)
-	meta, activos = nil, false
-	bOn.Text = "Robots: OFF"
+	if carpeta then carpeta:Destroy() carpeta = nil end
+	estado = "libre"
 end
 
-local function encenderRobots()
-	local char = jugador.Character
-	local yo = char and char:FindFirstChild("HumanoidRootPart")
-	if not yo then return end
+local function explotar(r, mio)
+	local vel, inicio = {}, {}
+	for i, p in ipairs(r.partes) do
+		local azar = Vector3.new(math.random() - 0.5, math.random(), math.random() - 0.5)
+		vel[i], inicio[i] = azar * 30 * r.esc, p.CFrame
+	end
+	local chispas, dirs = {}, {}
+	local medio = r.pos + UP * 3 * r.esc
+	for i = 1, 24 do
+		local c = parte7(Vector3.one * 0.5 * r.esc, i % 2 == 0 and Color3.fromRGB(255, 210, 60) or CRE, Enum.PartType.Ball, Enum.Material.Neon)
+		c.Position = medio
+		chispas[i], dirs[i] = c, Vector3.new(math.random() - 0.5, math.random() - 0.3, math.random() - 0.5).Unit * 14 * r.esc
+	end
+	r.sg.Enabled = false
+	animar(1.6, mio, function(_, a)
+		local t = a * 1.6
+		for i, p in ipairs(r.partes) do
+			p.CFrame = inicio[i] + vel[i] * t - UP * 18 * r.esc * t * t
+			p.CFrame *= CFrame.Angles(t * 6, t * 4, i)
+			p.Transparency = a * a
+		end
+		for i, c in ipairs(chispas) do
+			c.Position = medio + dirs[i] * (1 - (1 - a) ^ 2)
+			c.Transparency = a
+		end
+	end)
+end
+
+---------------- RECOGER: 4, 3, 2, 1 ----------------
+local function recoger()
+	if estado == "recogiendo" or #robots == 0 then return end
+	turno += 1
+	local mio = turno
+	estado = "recogiendo"
+	info.Text = "Recogiendo robots..."
+	task.spawn(function()
+		local letrero = Instance.new("BillboardGui")
+		letrero.Size, letrero.AlwaysOnTop, letrero.ResetOnSpawn = UDim2.fromOffset(60, 60), true, false
+		local numero = nuevo("TextLabel", letrero, UDim2.new(), UDim2.fromScale(1, 1), "")
+		numero.BackgroundTransparency, numero.TextSize = 0.3, 40
+		letrero.Parent = jugador.PlayerGui
+		table.insert(extras, letrero)
+		for _, r in ipairs(robots) do r.crece, r.venia, r.puerta = 1, 0, 0 pintar(r) end
+		for i = #robots, 2, -1 do
+			local hijo, padre = robots[i], robots[i - 1]
+			numero.Text, letrero.Adornee = tostring(i), padre.cabeza
+			letrero.StudsOffsetWorldSpace = UP * 3 * padre.esc
+			padre.mira = plano(hijo.pos - padre.pos, padre.mira)
+			if not puerta(padre, 1, mio) then return end
+			local cadena = {}
+			for n = 1, 12 do cadena[n] = parte7(Vector3.one * 0.35 * padre.esc, GRI, Enum.PartType.Ball, Enum.Material.Metal) end
+			local desde, meta, crece = hijo.pos, barriga(padre), hijo.crece
+			local bien = animar(math.clamp((meta - desde).Magnitude / 45, 0.8, 2), mio, function(a)
+				hijo.pos = desde:Lerp(meta, a)
+				hijo.crece = crece * (1 - 0.95 * a ^ 3)
+				hijo.mira = plano(meta - desde, hijo.mira)
+				pintar(hijo)
+				local origen = barriga(padre)
+				for n, c in ipairs(cadena) do c.Position = origen:Lerp(barriga(hijo), n / 13) end
+			end)
+			for _, c in ipairs(cadena) do c:Destroy() end
+			if not bien then return end
+			hijo.sg:Destroy()
+			for _, p in ipairs(hijo.partes) do p:Destroy() end
+			table.remove(robots, i)
+			if not puerta(padre, 0, mio) then return end
+		end
+		local madre, raizYo = robots[1], yo()
+		numero.Text, letrero.Adornee = "1", madre.cabeza
+		if raizYo then
+			local frente = plano(raizYo.CFrame.LookVector, Vector3.zAxis)
+			local meta = suelo(raizYo.Position + frente * (5 + 3 * madre.esc))
+			local lejos = (meta - madre.pos).Magnitude
+			if not rodar(madre, meta, math.clamp(lejos / 60, 0.8, 2.5), mio, lejos > 100 and 30 or 0) then return end
+			madre.mira = -frente
+		end
+		letrero.Enabled = false
+		for _ = 1, 2 do -- la venia
+			if not animar(0.6, mio, function(_, a)
+				madre.venia = math.sin(a * math.pi) * 0.8
+				pintar(madre)
+			end) then return end
+		end
+		task.wait(0.4)
+		if mio ~= turno then return end
+		explotar(madre, mio)
+		if mio ~= turno then return end
+		letrero:Destroy()
+		limpiar()
+		info.Text = "Listo. Fotos guardadas: " .. #fotos
+	end)
+end
+
+---------------- LANZAR Y FOTOGRAFIAR ----------------
+local function escanear(centroE)
+	local lista, visto = {}, {}
+	local function anotar(m)
+		if not m or not m:IsA("Model") or visto[m] or m == jugador.Character or m == workspace then return end
+		if m:FindFirstAncestor("Repeticion") or m.Name == "Satelite" or m.Name == "CamaraCine" then return end
+		visto[m] = true
+		local d = (m:GetPivot().Position - centroE).Magnitude
+		if d <= alcance then table.insert(lista, { m = m, d = d }) end
+	end
+	for _, h in ipairs(opt.humanos()) do anotar(h.Parent) end
+	for _, x in ipairs(workspace:GetDescendants()) do -- personajes sin Humanoid
+		if x:IsA("AnimationController") then
+			anotar(x.Parent)
+		elseif x.Name == "Head" and x:IsA("BasePart") then
+			anotar(x.Parent)
+		end
+	end
+	table.sort(lista, function(a, b) return a.d < b.d end)
+	return lista
+end
+
+local function lanzar()
+	local raizYo = yo()
+	if estado ~= "libre" or not raizYo then return end
+	turno += 1
+	local mio = turno
+	estado = "trabajando"
 	carpeta = Instance.new("Folder")
-	carpeta.Name = "Repeticion" -- así las grabaciones no los confunden con personas
+	carpeta.Name = "Repeticion"
 	carpeta.Parent = workspace
-	local boca = extra.compuerta and extra.compuerta() -- salen del satélite
-	for i, nombre in ipairs({ "Explorador", "Compañero" }) do
-		local r = crearRobot(yo.Position + Vector3.new(i * 4 - 6, -3, 0), nombre)
-		r.piso = yo.Position.Y - 3
-		actores[r] = {}
-		robots[i] = r
-		if boca then
-			r.salida = { desde = boca, t = -(0.3 + i * 0.6), dur = 2.2 }
-		else -- sin satélite: brotan del suelo a tu lado
-			r.salida = { desde = r.pos - UP * 7, t = -(i * 0.3), dur = 1.2 }
+	menu.Visible = false
+	task.spawn(function()
+		local frente = plano(raizYo.CFrame.LookVector, Vector3.zAxis)
+		local esc = TAM[iTam][2] / 5.95
+		local madre = crearRobot(suelo(raizYo.Position + frente * (6 + 3 * esc)), -frente, esc)
+		if not animar(0.8, mio, function(a) madre.crece = a pintar(madre) end) then return end
+		for i, f in ipairs({ 0.75, 0.58, 0.45 }) do -- cada uno sale de la barriga del anterior
+			local padre = robots[i]
+			if not puerta(padre, 1, mio) then return end
+			local hijo = crearRobot(barriga(padre), padre.mira, esc * f)
+			local lado = CFrame.Angles(0, 0.6, 0):VectorToWorldSpace(padre.mira)
+			local meta = suelo(padre.pos + lado * (3 + 2.5 * padre.esc))
+			local desde = hijo.pos
+			if not animar(1, mio, function(a)
+				hijo.pos = desde:Lerp(meta, a) + UP * math.sin(a * math.pi) * 2 * esc
+				hijo.crece = 0.05 + 0.95 * a
+				pintar(hijo)
+			end) then return end
+			if not puerta(padre, 0, mio) then return end
 		end
-		r.pos = r.salida.desde
-		local piso = r.piso
-		r.piso = r.pos.Y
-		mover(r, r.pos, nil, false, 0)
-		r.piso = piso
-	end
-	relojGente, activos = 9, true
-	conexion = RunService.Heartbeat:Connect(paso)
-	RunService:BindToRenderStep("RobotsTV", Enum.RenderPriority.Camera.Value + 6, ponerTeles)
-	bOn.Text = "Robots: ON"
+		local lista = escanear(raizYo.Position)
+		if #lista > 30 then
+			for n = #lista, 31, -1 do lista[n] = nil end
+		end
+		local total, hechas, siguiente, libres = #lista, 0, 0, 0
+		info.Text = "Encontrados: " .. total
+		for _, r in ipairs(robots) do
+			task.spawn(function()
+				while mio == turno do
+					siguiente += 1
+					local objetivoFoto = lista[siguiente]
+					if not objetivoFoto then break end
+					local m = objetivoFoto.m
+					if m.Parent then
+						local cf = m:GetPivot()
+						local meta = suelo(cf.Position + plano(cf.LookVector, Vector3.zAxis) * (5 + 2 * r.esc))
+						local lejos = (meta - r.pos).Magnitude
+						if lejos > 150 then r.pos = meta + plano(r.pos - meta, Vector3.zAxis) * 20 end
+						if not rodar(r, meta, math.clamp(lejos / 50, 0.4, 2.5), mio) then return end
+						r.mira = plano(cf.Position - r.pos, r.mira)
+						pintar(r)
+						if m.Parent then
+							local flash = parte7(Vector3.one * r.esc, Color3.new(1, 1, 1), Enum.PartType.Ball, Enum.Material.Neon)
+							flash.Position = r.cabeza.Position + r.mira * 1.5 * r.esc
+							if not animar(0.3, mio, function(a)
+								flash.Size = Vector3.one * (0.5 + 3 * a) * r.esc
+								flash.Transparency = a
+							end) then return end
+							flash:Destroy()
+							if m.Parent then tomarFoto(m, r) end
+						end
+					end
+					hechas += 1
+					info.Text = "Fotografiados: " .. hechas .. " de " .. total
+					if not animar(0.5, mio, function() end) then return end
+				end
+				libres += 1
+				if libres == 4 and mio == turno then recoger() end
+			end)
+		end
+	end)
 end
 
-bOn.Activated:Connect(function() if activos then apagarRobots() else encenderRobots() end end)
-bPant.Activated:Connect(function()
-	pantallasOn = not pantallasOn
-	for _, rob in ipairs(robots) do rob.sg.Enabled = pantallasOn end
-	bPant.Text = pantallasOn and "Videollamada: ON" or "Videollamada: OFF"
-end)
-bOtro.Activated:Connect(function()
-	if meta then visitados[meta] = true end
-	meta = nil
-end)
+local function apagarRobots()
+	turno += 1
+	for _, x in ipairs(extras) do x:Destroy() end
+	table.clear(extras)
+	limpiar()
+end
 
-local toque = UIS.TouchTapInWorld:Connect(function(punto, enInterfaz)
-	if enInterfaz or not activos or marcando then return end
-	local camara = workspace.CurrentCamera
-	for _, r in ipairs(robots) do
-		local p, visible = camara:WorldToViewportPoint(r.cabeza.Position)
-		if visible and (Vector2.new(p.X, p.Y) - punto).Magnitude < math.clamp(900 * esc / p.Z, 30, 140) then
-			local mismo = grande == r
-			cerrarGrande()
-			if not mismo then
-				grande = r
-				r.vista.Parent = mayor
-			end
-			return
-		end
-	end
+bLanzar.Activated:Connect(lanzar)
+bRecoger7.Activated:Connect(function()
+	if estado == "trabajando" then menu.Visible = false end
+	recoger()
 end)
-
+for i, b in ipairs(bAlc) do
+	b.Activated:Connect(function()
+		alcance = ALCANCES[i]
+		acomodar()
+	end)
+end
 bTam.Activated:Connect(function()
 	iTam = iTam % #TAM + 1
-	esc = TAM[iTam][2] / 5.95
 	bTam.Text = "Tamaño: " .. TAM[iTam][1]
-	for _, r in ipairs(robots) do
-		for i, p in ipairs(r.partes) do p.Size = r.piezas[i].tam * esc end
-	end
 end)
+jugador.CharacterAdded:Connect(apagarRobots)
+gui.Destroying:Connect(apagarRobots)
 
 ---------------- EL CHAT SE QUEDA (solo se limpia al ver videos y fotos) ----------------
 local ocultarTodo = ocultarRoblox
@@ -2792,11 +2851,6 @@ local vigia = RunService.Heartbeat:Connect(function(dt)
 end)
 gui.Destroying:Connect(function() vigia:Disconnect() end)
 
-jugador.CharacterAdded:Connect(apagarRobots)
-gui.Destroying:Connect(function()
-	toque:Disconnect()
-	apagarRobots()
-end)
 end)()
 end)()
 end
