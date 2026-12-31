@@ -3290,17 +3290,9 @@ local function disparar(sat, escala, dt)
 	local zona = OverlapParams.new()
 	zona.FilterType, zona.FilterDescendantsInstances = Enum.RaycastFilterType.Exclude, fuera
 	for _, p in ipairs(workspace:GetPartBoundsInRadius(punto, radio, zona)) do
-		if p.Parent and not p:IsA("Terrain") and not p:IsA("SpawnLocation") and not esPersonaje(p) then
+		if p.Parent and not p:IsA("Terrain") and not esPersonaje(p) then
 			if propio then
-				local grande = math.max(p.Size.X, p.Size.Y, p.Size.Z) > radio * 2.5
-				if not grande then
-					p:Destroy()
-				elseif p:IsA("Part") and p.Shape == Enum.PartType.Block and p.Anchored then
-					p.Archivable = true
-					cortar(p, punto, radio)
-				else
-					p:Destroy()
-				end
+				p:Destroy()
 			elseif p.Size.Magnitude < 200 then -- en juegos ajenos solo se ve borrado
 				p.LocalTransparencyModifier = 1
 				gamma.ocultas[p] = true
