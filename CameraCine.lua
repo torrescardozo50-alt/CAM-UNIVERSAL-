@@ -319,7 +319,8 @@ local function calcularToma(n, c, f, t)
 	elseif n == 2 then -- se acerca desde atrás
 		pos = c - f * (9 + math.cos(t * 0.5) * 4) + d * (math.sin(t * 0.7) * 2) + arriba * (3 + math.sin(t))
 	elseif n == 3 then -- de frente, va y viene
-		pos = c + f * (9 + math.sin(t * 0.6) * 4) + d * (math.sin(t * 0.4) * 3) + arriba	elseif n == 4 then -- pasa de un lado al otro
+		pos = c + f * (9 + math.sin(t * 0.6) * 4) + d * (math.sin(t * 0.4) * 3) + arriba
+	elseif n == 4 then -- pasa de un lado al otro
 		pos = c + d * 9 + f * (math.sin(t * 0.6) * 10) + arriba
 	elseif n == 5 then -- sube desde el suelo
 		pos = c + f * 7 + d * (math.sin(t * 0.4) * 4) + arriba * (-2.5 + (1 - math.cos(t * 0.6)) * 2)
@@ -1088,7 +1089,8 @@ local function verVivo(n)
 	titulo.Text = "● CAM " .. n
 	local inicio = camaras[n].cf
 	librePos = inicio.Position
-	librePitch, libreYaw = inicio:ToEulerAnglesYXZ()	RunService:BindToRenderStep("CineVivo", Enum.RenderPriority.Camera.Value + 2, function(dt)
+	librePitch, libreYaw = inicio:ToEulerAnglesYXZ()
+	RunService:BindToRenderStep("CineVivo", Enum.RenderPriority.Camera.Value + 2, function(dt)
 		local cam = obtenerCamara()
 		local c = camaras[enVivo]
 		if not c then cerrarVivo(true) return end
@@ -1503,7 +1505,8 @@ acomodar = function()
 			or UDim2.fromOffset(0, -5000)
 		p.marco.Size = UDim2.fromOffset(ancha, h)
 	end
-	menu.Position, menu.Size = UDim2.new(), UDim2.fromOffset(ancho, y)	scroll.CanvasSize = UDim2.fromOffset(0, y + (pestana == 3 and #pantallas * (h + 10) or 0) + 20)
+	menu.Position, menu.Size = UDim2.new(), UDim2.fromOffset(ancho, y)
+	scroll.CanvasSize = UDim2.fromOffset(0, y + (pestana == 3 and #pantallas * (h + 10) or 0) + 20)
 	for i, t in ipairs(tabs) do
 		estilo(t, i == pestana and MARINO or CLARO, i == pestana and BLANCO or TEXTO)
 	end
@@ -1904,7 +1907,8 @@ local TAMANOS = {
 	{ "Monstruo", 2000 },
 }
 for _, t in ipairs(TAMANOS) do t[2] /= 46.6 end
-local iTam, punto = 5, nillocal bSat = crearBoton(satBot, "Poner satélite")
+local iTam, punto = 5, nil
+local bSat = crearBoton(satBot, "Poner satélite")
 local bApuntar = crearBoton(satBot, "Rayo: ON")
 local bEnviar = crearBoton(satBot, "Enviar 9 cámaras")
 local bDur = crearBoton(satBot, "Duración: 60 s")
@@ -2060,6 +2064,36 @@ for n = 1, FIJAS do
 	end)
 end
 
+local function compuerta() -- se abre bajo el satélite y devuelve el punto de salida
+	if not satelite then return nil end
+	local e = satelite:GetScale()
+	local w = math.max(e, 0.25)
+	local boca = satelite:GetPivot().Position - Vector3.new(0, 10.5 * e, 0)
+	local Tween = game:GetService("TweenService")
+	local function plancha(tam, color, x)
+		local p = Instance.new("Part")
+		p.Size, p.Color, p.Material = tam, color, Enum.Material.SmoothPlastic
+		p.Anchored, p.CanCollide, p.CanTouch, p.CanQuery, p.CastShadow = true, false, false, false, false
+		p.CFrame, p.Parent = CFrame.new(boca + Vector3.new(x, 0, 0)), workspace
+		return p
+	end
+	local hueco = plancha(Vector3.new(5.6, 0.1, 5.6) * w, Color3.fromRGB(255, 240, 180), 0)
+	hueco.Material = Enum.Material.Neon
+	hueco.CFrame = CFrame.new(boca + Vector3.new(0, 0.25 * w, 0))
+	for _, x in ipairs({ -1, 1 }) do
+		local puerta = plancha(Vector3.new(3, 0.3, 6) * w, TINTA, x * 1.5 * w)
+		local cerrada = puerta.CFrame
+		Tween:Create(puerta, TweenInfo.new(0.6), { CFrame = cerrada + Vector3.new(x * 3.2 * w, 0, 0) }):Play()
+		task.delay(3.2, function()
+			Tween:Create(puerta, TweenInfo.new(0.6), { CFrame = cerrada }):Play()
+			task.wait(0.7)
+			puerta:Destroy()
+		end)
+	end
+	task.delay(3.8, function() hueco:Destroy() end)
+	return boca
+end
+extra.compuerta = compuerta
 extra.crearSatelite = crearSatelite
 extra.vivos = function() return satelite, rayo end
 
@@ -2075,24 +2109,36 @@ bDur.Activated:Connect(function()
 	iDur = iDur % #DURACIONES + 1
 	bDur.Text = "Duración: " .. DURACIONES[iDur] .. " s"
 end)
+local enviando = false
 bEnviar.Activated:Connect(function()
 	local blanco = raizDe(objetivo)
 	if not blanco then bEnviar.Text = "Marca primero" return end
-	bEnviar.Text = "Enviar 9 cámaras"
+	if enviando then return end
+	enviando = true
+	bEnviar.Text = "Viene la nave..."
+	local char = jugador.Character
 	local centro = centroDe(blanco)
 	rastro = { centro }
-	local char = jugador.Character
-	local yo = char and char:FindFirstChild("HumanoidRootPart")
-	local boca = compuerta() or (yo and yo.Position + Vector3.new(0, 8, 0)) or centro + Vector3.new(0, 8, 0)
-	for n = 1, FIJAS do
-		quitar(n)
-		local pos = puesto(n, centro)
-		local c = crear(n, CFrame.lookAt(pos, centro))
-		c.persigue = true
-		c.vuelo = { desde = boca, t = -(0.6 + n * 0.15) } -- salen una por una
-		mirar(n, c, boca, centro)
-	end
-	contar()
+	menu.Visible = false
+	task.spawn(function()
+		local punto = sinParedes(centro, centro + Vector3.new(0, 20, 0), objetivo)
+		local boca, irse = opt.api.lanzadera(compuerta(), punto, 2)
+		blanco = raizDe(objetivo)
+		if blanco and jugador.Character == char then
+			centro = centroDe(blanco)
+			for n = 1, FIJAS do
+				quitar(n)
+				local c = crear(n, CFrame.lookAt(boca, centro))
+				c.persigue = true
+				c.vuelo = { desde = boca, t = -(n * 0.18) } -- salen una por una
+			end
+			contar()
+			task.wait(2.2)
+		end
+		irse()
+		enviando = false
+		bEnviar.Text = "Enviar 9 cámaras"
+	end)
 end)
 
 local conexionSat = RunService.Heartbeat:Connect(function(dt)
@@ -2321,7 +2367,8 @@ idRobots = opt.api.nuevaPestana("Robots", function(ancho)
 	local function fila(lista, cols, alto)
 		local w = (ancho - 24) / cols
 		for n, b in ipairs(lista) do
-			b.Visible = true			b.Position = UDim2.fromOffset(12 + ((n - 1) % cols) * w, y + math.floor((n - 1) / cols) * (alto + 8))
+			b.Visible = true
+			b.Position = UDim2.fromOffset(12 + ((n - 1) % cols) * w, y + math.floor((n - 1) / cols) * (alto + 8))
 			b.Size = UDim2.fromOffset(w - 6, alto)
 		end
 		y += math.ceil(#lista / cols) * (alto + 8)
@@ -2424,12 +2471,30 @@ local function parte7(tam, color, forma, material)
 end
 
 local function pintar(r)
+	local heroe = r.heroe > 0.5
 	local e = math.max(r.esc * r.crece, 0.02)
 	local base = CFrame.lookAt(r.pos, r.pos + r.mira)
 	local cintura = CFrame.new(0, 1.5 * e, 0)
 	local venia = cintura * CFrame.Angles(-r.venia, 0, 0) * cintura:Inverse()
 	for i, d in ipairs(r.piezas) do
 		local off = d.off
+		if d.tipo == "puno" or d.tipo == "antebrazo" then
+			local puno = base * CFrame.new(Vector3.new(1.25, 0.35, -1.25) * e)
+			local parte = r.partes[i]
+			parte.Transparency = heroe and 0 or 1
+			if d.tipo == "puno" then
+				r.cfs[i] = puno
+				parte.Size = d.tam * e
+			else
+				local hombro = (base * venia * CFrame.new(Vector3.new(1, 3.05 - 0.9 * r.agacho, 0) * e)).Position
+				r.cfs[i] = CFrame.lookAt((hombro + puno.Position) / 2, puno.Position)
+				parte.Size = Vector3.new(0.35 * e, 0.35 * e, (puno.Position - hombro).Magnitude)
+			end
+			continue
+		end
+		if d.tipo == "brazoD" then r.partes[i].Transparency = heroe and 1 or 0 end
+		-- la rueda izquierda se va atrás: queda la rodilla en el suelo
+		if d.tipo == "rueda" and off.Position.X < 0 then off += Vector3.new(0, -0.3, 1.1) * r.heroe end
 		if d.tipo == "puerta" then
 			off = CFrame.new(0, 1.8, -0.76) * CFrame.Angles(-r.puerta * 1.9, 0, 0) * CFrame.new(0, 0.55, 0)
 		end
@@ -2455,7 +2520,7 @@ local function pintar(r)
 end
 
 local function crearRobot(pos, mira, esc)
-	local r = { piezas = {}, partes = {}, cfs = {}, pos = pos, mira = mira, esc = esc, crece = 0.05, rueda = 0, venia = 0, puerta = 0, agacho = 0, brazos = 0 }
+	local r = { piezas = {}, partes = {}, cfs = {}, pos = pos, mira = mira, esc = esc, crece = 0.05, rueda = 0, venia = 0, puerta = 0, agacho = 0, brazos = 0, heroe = 0 }
 	local function pz(tam, color, off, forma, tipo)
 		local p = parte7(tam, color, forma)
 		table.insert(r.piezas, { off = off, tipo = tipo, tam = tam })
@@ -2464,6 +2529,8 @@ local function crearRobot(pos, mira, esc)
 	end
 	local CIL, BOLA = Enum.PartType.Cylinder, Enum.PartType.Ball
 	local vert = CFrame.Angles(0, 0, math.rad(90))
+	pz(Vector3.new(0.75, 0.65, 0.75), CRE, CFrame.new(), nil, "puno").Transparency = 1
+	pz(Vector3.new(0.35, 0.35, 1.5), GRI, CFrame.new(), nil, "antebrazo").Transparency = 1
 	for _, x in ipairs({ -1, 1 }) do -- ruedas gruesas con tapa
 		pz(Vector3.new(0.6, 1.5, 1.5), NEG, CFrame.new(x, 0.75, 0), CIL, "rueda")
 		pz(Vector3.new(0.66, 0.8, 0.8), CRE, CFrame.new(x, 0.75, 0), CIL, "rueda")
@@ -2616,10 +2683,26 @@ local function cargar(r, dur, mio) -- tiembla y junta energía antes de moverse
 	return bien
 end
 
-local function aterrizaje(r, mio) -- rebote y saludo al tocar el suelo
-	return animar(0.45, mio, function(_, a)
-		r.agacho = math.sin(a * math.pi) * (1 - a * 0.4)
-		r.brazos = math.sin(a * math.pi)
+
+local function grietas(pos, e)
+	for i = 1, 9 do
+		local largo = (3 + math.random() * 4) * e
+		local g = parte7(Vector3.new(0.25 * e, 0.08, largo), NEG)
+		g.CFrame = CFrame.new(pos + UP * 0.08) * CFrame.Angles(0, i / 9 * math.pi * 2 + math.random() * 0.4, 0) * CFrame.new(0, 0, -largo / 2)
+		game:GetService("TweenService"):Create(g, TweenInfo.new(1, Enum.EasingStyle.Linear, Enum.EasingDirection.In, 0, false, 2), { Transparency = 1 }):Play()
+		task.delay(3.1, function() g:Destroy() end)
+	end
+end
+
+local function heroico(r, mio, espera)
+	grietas(r.pos, r.esc)
+	if not animar(0.15, mio, function(a)
+		r.agacho, r.venia, r.heroe, r.brazos = a, 0.7 * a, a, 0
+		pintar(r)
+	end) then return false end
+	if not animar(espera, mio, function() pintar(r) end) then return false end
+	return animar(0.6, mio, function(a)
+		r.agacho, r.venia, r.heroe = 1 - a, 0.7 * (1 - a), 1 - a
 		pintar(r)
 	end)
 end
@@ -2641,15 +2724,7 @@ local function saltar(r, desde, meta, mio) -- cae desde lo alto y aterriza como 
 	end) then return false end
 	r.mira, r.brazos, r.venia = frente, 0, 0
 	impacto(meta, r.esc, mio)
-	if not animar(0.15, mio, function(a)
-		r.agacho, r.venia, r.brazos = a, 0.7 * a, 0
-		pintar(r)
-	end) then return false end
-	if not animar(1.1, mio, function() pintar(r) end) then return false end
-	return animar(0.7, mio, function(a)
-		r.agacho, r.venia = 1 - a, 0.7 * (1 - a)
-		pintar(r)
-	end)
+	return heroico(r, mio, 1.4)
 end
 
 local function explotar(r, mio) -- se deshace en partículas
@@ -2674,7 +2749,8 @@ local function recoger()
 	task.spawn(function()
 		local letrero = Instance.new("BillboardGui")
 		letrero.Size, letrero.AlwaysOnTop, letrero.ResetOnSpawn = UDim2.fromOffset(60, 60), true, false
-		local numero = nuevo("TextLabel", letrero, UDim2.new(), UDim2.fromScale(1, 1), "")		numero.BackgroundTransparency, numero.TextSize = 0.3, 40
+		local numero = nuevo("TextLabel", letrero, UDim2.new(), UDim2.fromScale(1, 1), "")
+		numero.BackgroundTransparency, numero.TextSize = 0.3, 40
 		letrero.Parent = jugador.PlayerGui
 		table.insert(extras, letrero)
 		for _, r in ipairs(robots) do r.crece, r.venia, r.puerta = 1, 0, 0 pintar(r) end
@@ -2764,15 +2840,13 @@ local function lanzar()
 	task.spawn(function()
 		local frente = plano(raizYo.CFrame.LookVector, Vector3.zAxis)
 		local esc = TAM[iTam][2] / 5.95
-		local madre = crearRobot(suelo(raizYo.Position + frente * (6 + 3 * esc)), -frente, esc)
-		local boca = extra.compuerta and extra.compuerta()
-		if boca then
-			madre.pos = boca
-			pintar(madre)
-			if not animar(0.7, mio, function(a) madre.crece = a pintar(madre) end) then return end
-			local meta = suelo(Vector3.new(raizYo.Position.X, raizYo.Position.Y, raizYo.Position.Z) + frente * (8 + 4 * esc))
-			if not saltar(madre, boca, meta, mio) then return end
-		elseif not animar(0.8, mio, function(a) madre.crece = a pintar(madre) end) then return end
+		local meta = suelo(raizYo.Position + frente * (8 + 4 * esc))
+		local boca, irse = opt.api.lanzadera(extra.compuerta and extra.compuerta(), meta + UP * (22 + 8 * esc), math.clamp(esc * 1.6, 2, 7))
+		if mio ~= turno then irse() return end
+		local madre = crearRobot(boca, -frente, esc)
+		if not animar(0.5, mio, function(a) madre.crece = a pintar(madre) end) then irse() return end
+		task.delay(1.2, irse)
+		if not saltar(madre, boca, meta, mio) then return end
 		for i, f in ipairs({ 0.75, 0.58, 0.45 }) do -- cada uno sale de la barriga del anterior
 			local padre = robots[i]
 			if not cargar(padre, 0.45, mio) then return end
@@ -2797,7 +2871,7 @@ local function lanzar()
 			end) then return end
 			hijo.mira = mirada
 			impacto(meta, hijo.esc * 0.6, mio)
-			if not aterrizaje(hijo, mio) then return end
+			if not heroico(hijo, mio, 0.5) then return end
 			if not puerta(padre, 0, mio) then return end
 		end
 		local lista = escanear(raizYo.Position)
@@ -3031,7 +3105,8 @@ local function construir(c)
 	table.clear(puertas)
 	table.clear(garras)
 	for _, lado in ipairs({ -1, 1 }) do
-		bloque(Vector3.new(8, 11, 1), en(lado * 8, 1, 12), CRE)		local hoja = bloque(Vector3.new(4, 8, 0.6), en(lado * 2, -0.5, 12), PLOMO, Enum.Material.Metal)
+		bloque(Vector3.new(8, 11, 1), en(lado * 8, 1, 12), CRE)
+		local hoja = bloque(Vector3.new(4, 8, 0.6), en(lado * 2, -0.5, 12), PLOMO, Enum.Material.Metal)
 		table.insert(puertas, { p = hoja, off = Vector3.new(lado * 4, 0, 0) })
 		local franja = bloque(Vector3.new(0.3, 7.6, 0.7), en(lado * 0.3, -0.5, 12), CRE)
 		table.insert(puertas, { p = franja, off = Vector3.new(lado * 4, 0, 0) })
@@ -3152,14 +3227,48 @@ local function esPersonaje(p)
 	return false
 end
 
--- con el script de servidor destruye de verdad; sin él, solo se ve en tu pantalla
+-- todo es local: nadie más lo ve ni le afecta
+local function juegoPropio()
+	if RunService:IsStudio() then return true end
+	if game.CreatorType == Enum.CreatorType.User then return jugador.UserId == game.CreatorId end
+	local ok, rango = pcall(jugador.GetRankInGroup, jugador, game.CreatorId)
+	return ok and rango == 255
+end
+
+-- abre un hueco cuadrado en un piso o pared grande
+local function cortar(p, punto, radio)
+	local t = p.Size
+	local ejes = { "X", "Y", "Z" }
+	table.sort(ejes, function(a, b) return t[a] < t[b] end)
+	local u, v = ejes[2], ejes[3]
+	local c = p.CFrame:PointToObjectSpace(punto)
+	local U, V = t[u] / 2, t[v] / 2
+	local a, b = math.clamp(c[u] - radio, -U, U), math.clamp(c[u] + radio, -U, U)
+	local d, e = math.clamp(c[v] - radio, -V, V), math.clamp(c[v] + radio, -V, V)
+	local function vec(eu, ev, en)
+		local k = { [u] = eu, [v] = ev, [ejes[1]] = en }
+		return Vector3.new(k.X, k.Y, k.Z)
+	end
+	local function trozo(u1, u2, v1, v2)
+		if u2 - u1 < 0.5 or v2 - v1 < 0.5 then return end
+		local n = p:Clone()
+		n:ClearAllChildren()
+		n.Size = vec(u2 - u1, v2 - v1, t[ejes[1]])
+		n.CFrame = p.CFrame * CFrame.new(vec((u1 + u2) / 2, (v1 + v2) / 2, 0))
+		n.Parent = p.Parent
+	end
+	trozo(-U, a, -V, V)
+	trozo(b, U, -V, V)
+	trozo(a, b, -V, d)
+	trozo(a, b, e, V)
+	p:Destroy()
+end
+
 local function disparar(sat, escala, dt)
 	local origen = centroVuelo - UP * 10 * escala
-	local evento = game:GetService("ReplicatedStorage"):FindFirstChild("RayoGamma")
+	local propio = juegoPropio()
 	local fuera = { sat, cuarto, jugador.Character, gamma.haz }
-	if not evento then
-		for p in pairs(gamma.ocultas) do table.insert(fuera, p) end
-	end
+	for p in pairs(gamma.ocultas) do table.insert(fuera, p) end
 	local params = RaycastParams.new()
 	params.FilterType, params.FilterDescendantsInstances = Enum.RaycastFilterType.Exclude, fuera
 	local golpe = workspace:Raycast(origen, -UP * 5000, params)
@@ -3177,16 +3286,23 @@ local function disparar(sat, escala, dt)
 	if gamma.reloj < 0.15 or not golpe then return end
 	gamma.reloj = 0
 	chorro(punto, radio * 0.4)
-	if evento then
-		evento:FireServer(punto, radio)
-		return
-	end
+	if propio then workspace.Terrain:FillBall(punto, radio, Enum.Material.Air) end
 	local zona = OverlapParams.new()
 	zona.FilterType, zona.FilterDescendantsInstances = Enum.RaycastFilterType.Exclude, fuera
 	for _, p in ipairs(workspace:GetPartBoundsInRadius(punto, radio, zona)) do
-		if not p:IsA("Terrain") and not esPersonaje(p) and p.Size.Magnitude < 200 then
-			p.LocalTransparencyModifier = 1
-			gamma.ocultas[p] = true
+		if p.Parent and not p:IsA("Terrain") and not p:IsA("SpawnLocation") and not esPersonaje(p) then
+			if propio then
+				local grande = math.max(p.Size.X, p.Size.Y, p.Size.Z) > radio * 2.5
+				if not grande then
+					p:Destroy()
+				elseif p:IsA("Part") and p.Shape == Enum.PartType.Block and p.Anchored then
+					p.Archivable = true
+					cortar(p, punto, radio)
+				end
+			elseif p.Size.Magnitude < 200 then -- en juegos ajenos solo se ve borrado
+				p.LocalTransparencyModifier = 1
+				gamma.ocultas[p] = true
+			end
 		end
 	end
 end
@@ -3368,7 +3484,8 @@ local function hacerCohete(pos)
 	for _, y in ipairs({ -2.2, 0, 2.2 }) do pz(Vector3.new(0.35, 2.8, 2.8), CFrame.new(0, y, 0) * pie, CRE, CIL) end
 	for i, d in ipairs({ 2.3, 1.8, 1.3, 0.8 }) do
 		pz(Vector3.new(0.45, d, d), CFrame.new(0, 2.3 + i * 0.42, 0) * pie, i % 2 == 0 and CRE or TINTA, CIL)
-	end	pz(Vector3.new(0.5, 0.5, 0.5), CFrame.new(0, 4.4, 0), CRE, Enum.PartType.Ball, Enum.Material.Neon)
+	end
+	pz(Vector3.new(0.5, 0.5, 0.5), CFrame.new(0, 4.4, 0), CRE, Enum.PartType.Ball, Enum.Material.Neon)
 	pz(Vector3.new(1.1, 1.1, 1.1), CFrame.new(0, 1.1, -0.9), PLOMO, Enum.PartType.Ball, Enum.Material.Glass)
 	for i = 0, 3 do
 		local g = CFrame.Angles(0, i * math.pi / 2, 0)
@@ -3483,6 +3600,38 @@ aterrizar = function()
 		ocupado = false
 		mensaje.Text = "Camina hasta el cohete"
 	end)
+end
+
+---------------- NAVE QUE LANZA CÁMARAS Y ROBOTS ----------------
+-- baja hasta "destino", suelta la carga y se va
+function opt.api.lanzadera(desde, destino, escala)
+	desde = desde or destino + UP * 160
+	local nave = hacerCohete(desde)
+	nave:ScaleTo(escala)
+	local giro = nave:GetPivot().Rotation
+	local t, chispa = 0, 0
+	while t < 2.6 and nave.Parent do
+		local dt = RunService.Heartbeat:Wait()
+		t += dt
+		chispa += dt
+		local a = 1 - (1 - math.min(t / 2.6, 1)) ^ 3
+		local pos = desde:Lerp(destino, a) + Vector3.new(math.sin(a * math.pi) * 25, 0, 0)
+		nave:PivotTo(CFrame.new(pos) * giro)
+		if chispa > 0.05 then chispa = 0 fuego(pos - UP * 4 * escala, 0.6 * escala) end
+	end
+	for _ = 1, 6 do fuego(destino - UP * 4 * escala, escala) task.wait(0.08) end
+	local function irse()
+		task.spawn(function()
+			local x, base = 0, nave:GetPivot()
+			while x < 2 and nave.Parent do
+				x += RunService.Heartbeat:Wait()
+				nave:PivotTo(base + UP * 60 * x * x)
+				fuego(nave:GetPivot().Position - UP * 4 * escala, 0.5 * escala)
+			end
+			nave:Destroy()
+		end)
+	end
+	return destino - UP * 4.5 * escala, irse
 end
 
 ---------------- MODO PILOTO ----------------
@@ -3672,8 +3821,7 @@ bGamma.Activated:Connect(function()
 	end
 	gamma.on = true
 	bGamma.Text = "■ Parar rayo"
-	mensaje.Text = game:GetService("ReplicatedStorage"):FindFirstChild("RayoGamma")
-		and "Rayo gamma: destruyendo" or "Rayo gamma: solo visual (falta script de servidor)"
+	mensaje.Text = "Rayo gamma activado"
 end)
 bPiloto.Activated:Connect(function() ponerPiloto(not piloto) end)
 bAvanzar.Activated:Connect(function() mover(30, 0) end)
