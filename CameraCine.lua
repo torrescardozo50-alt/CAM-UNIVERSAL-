@@ -3298,6 +3298,8 @@ local function disparar(sat, escala, dt)
 				elseif p:IsA("Part") and p.Shape == Enum.PartType.Block and p.Anchored then
 					p.Archivable = true
 					cortar(p, punto, radio)
+				else
+					p:Destroy()
 				end
 			elseif p.Size.Magnitude < 200 then -- en juegos ajenos solo se ve borrado
 				p.LocalTransparencyModifier = 1
