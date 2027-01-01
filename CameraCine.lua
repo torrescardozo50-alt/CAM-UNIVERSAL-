@@ -3050,6 +3050,14 @@ end
 local bGamma = redondo(nuevo("TextButton", caja, UDim2.new(), UDim2.new(), "☢ Rayo gamma"))
 api.estilo(bGamma)
 bGamma.TextSize, bGamma.LayoutOrder, bGamma.Visible = 13, 3, false
+do -- SECCIÓN PROPIA DEL RAYO GAMMA
+	local sec = nuevo("Frame", panel, UDim2.new(0, 12, 0, 140), UDim2.fromOffset(150, 66))
+	sec.BackgroundColor3, sec.BackgroundTransparency, sec.Visible = NEG, 0.25, false
+	local t = nuevo("TextLabel", sec, UDim2.fromOffset(0, 2), UDim2.new(1, 0, 0, 20), "RAYO GAMMA")
+	t.BackgroundTransparency, t.TextSize = 1, 12
+	bGamma.Parent, bGamma.Position, bGamma.Size = sec, UDim2.fromOffset(6, 24), UDim2.new(1, -12, 0, 36)
+	bGamma:GetPropertyChangedSignal("Visible"):Connect(function() sec.Visible = bGamma.Visible end)
+end
 local bCaja = redondo(nuevo("TextButton", panel, UDim2.new(1, -108, 0, 62), UDim2.fromOffset(96, 34), "☰ Cabina"))
 api.estilo(bCaja)
 bCaja.Activated:Connect(function() caja.Visible = not caja.Visible end)
@@ -3216,6 +3224,12 @@ local function apagarGamma()
 	gamma.on, gamma.listo = false, 0
 	bGamma.Text = "☢ Rayo gamma"
 	if gamma.haz then gamma.haz:Destroy() gamma.haz = nil end
+	if gamma.nave then gamma.nave:Destroy() gamma.nave = nil end
+	gamma.camino = {}
+	for p in pairs(gamma.ocultas) do -- lo solo ocultado vuelve a verse
+		if p.Parent then p.LocalTransparencyModifier = 0 end
+	end
+	table.clear(gamma.ocultas)
 end
 
 local function esPersonaje(p)
@@ -3235,39 +3249,206 @@ local function juegoPropio()
 	return ok and rango == 255
 end
 
--- abre un hueco cuadrado en un piso o pared grande
-local function cortar(p, punto, radio)
-	local t = p.Size
-	local ejes = { "X", "Y", "Z" }
-	table.sort(ejes, function(a, b) return t[a] < t[b] end)
-	local u, v = ejes[2], ejes[3]
-	local c = p.CFrame:PointToObjectSpace(punto)
-	local U, V = t[u] / 2, t[v] / 2
-	local a, b = math.clamp(c[u] - radio, -U, U), math.clamp(c[u] + radio, -U, U)
-	local d, e = math.clamp(c[v] - radio, -V, V), math.clamp(c[v] + radio, -V, V)
-	local function vec(eu, ev, en)
-		local k = { [u] = eu, [v] = ev, [ejes[1]] = en }
-		return Vector3.new(k.X, k.Y, k.Z)
-	end
-	local function trozo(u1, u2, v1, v2)
-		if u2 - u1 < 0.5 or v2 - v1 < 0.5 then return end
+---------------- CORTE LIMPIO DEL RAYO (todo local) ----------------
+local Geometria = game:GetService("GeometryService")
+local cola, cortando = {}, false
+local FONDO = 60 -- qué tan hondo corta cada pasada
+
+local function cortador(tam, cf, redondo)
+	local c = Instance.new("Part")
+	c.Anchored, c.CanCollide, c.CanQuery = true, false, false
+	if redondo then c.Shape = Enum.PartType.Cylinder end
+	c.Size, c.CFrame = tam, cf
+	return c
+end
+
+local function cortarPieza(p, cortadores, chico)
+	if not p.Parent then return end
+	local solido = (p:IsA("Part") or p:IsA("WedgePart") or p:IsA("CornerWedgePart") or p:IsA("PartOperation"))
+		and not p:FindFirstChildWhichIsA("DataModelMesh")
+	-- mallas y demás no admiten corte: solo se borran si quedan dentro del círculo
+	if not solido then return end
+	-- Roblox solo deja cortar piezas creadas aquí: se cambia la original por una propia
+	if not p:GetAttribute("cortable") then
+		local antes = p.Archivable
+		p.Archivable = true
 		local n = p:Clone()
+		p.Archivable = antes
+		if not n then p:Destroy() return end
 		n:ClearAllChildren()
-		n.Size = vec(u2 - u1, v2 - v1, t[ejes[1]])
-		n.CFrame = p.CFrame * CFrame.new(vec((u1 + u2) / 2, (v1 + v2) / 2, 0))
+		n:SetAttribute("cortable", true)
+		n.Anchored, n.Parent = true, p.Parent
+		p:Destroy()
+		p = n
+	end
+	local bien, trozos = pcall(function()
+		return Geometria:SubtractAsync(p, cortadores, { SplitApart = true })
+	end)
+	if not bien then
+		warn("Rayo, no se pudo cortar " .. p.Name .. ": " .. tostring(trozos))
+		return
+	end
+	for _, n in ipairs(trozos) do
+		n.Anchored = true
+		n:SetAttribute("cortable", true)
 		n.Parent = p.Parent
 	end
-	trozo(-U, a, -V, V)
-	trozo(b, U, -V, V)
-	trozo(a, b, -V, d)
-	trozo(a, b, e, V)
 	p:Destroy()
 end
 
+local function trabajar() -- un corte a la vez, sin amontonar procesos
+	if cortando then return end
+	cortando = true
+	task.spawn(function()
+		while #cola > 0 do
+			local t = table.remove(cola, 1)
+			if t.lazo then
+				gamma.limpiar(t)
+				continue
+			end
+			local params = OverlapParams.new()
+			params.FilterType, params.FilterDescendantsInstances = Enum.RaycastFilterType.Exclude, t.fuera
+			local tocadas = {}
+			for _, c in ipairs(t.cortadores) do
+				local tam = c.Size
+				if c.Shape == Enum.PartType.Cylinder then tam = Vector3.new(tam.X, tam.Y, tam.Z) end
+				for _, p in ipairs(workspace:GetPartBoundsInBox(c.CFrame, tam, params)) do
+					if not p:IsA("Terrain") and not esPersonaje(p) then tocadas[p] = true end
+				end
+			end
+			for p in pairs(tocadas) do
+				local bien, fallo = pcall(cortarPieza, p, t.cortadores, 0)
+				if not bien then warn("Rayo: " .. tostring(fallo)) end
+			end
+			for _, c in ipairs(t.cortadores) do c:Destroy() end
+			task.wait()
+		end
+		cortando = false
+	end)
+end
+
+---------------- DESTROY ORGANIZADO: corte fino y círculo completo ----------------
+gamma.ANCHO = 0.3 -- grosor de la ranura
+
+local function rellenar(puntos, fuera) -- destruye todo lo que queda dentro del trazo cerrado
+	local x0, x1, z0, z1, y = math.huge, -math.huge, math.huge, -math.huge, 0
+	for _, q in ipairs(puntos) do
+		x0, x1 = math.min(x0, q.X), math.max(x1, q.X)
+		z0, z1 = math.min(z0, q.Z), math.max(z1, q.Z)
+		y += q.Y / #puntos
+	end
+	local function dentro(x, z)
+		local si = false
+		for i, a in ipairs(puntos) do
+			local b = puntos[i % #puntos + 1]
+			if (a.Z > z) ~= (b.Z > z) and x < a.X + (z - a.Z) / (b.Z - a.Z) * (b.X - a.X) then si = not si end
+		end
+		return si
+	end
+	table.insert(cola, { fuera = fuera, lazo = { x0 = x0, x1 = x1, z0 = z0, z1 = z1, y = y, dentro = dentro } })
+	-- Terrain: Roblox lo guarda en vóxeles de 4 studs, su borde no puede ser fino
+	for z = z0 + 1, z1, 2 do
+		for x = x0 + 1, x1, 2 do
+			if dentro(x, z) then
+				workspace.Terrain:FillBlock(CFrame.new(x, y - FONDO / 2 + 5, z), Vector3.new(2, FONDO, 2), Enum.Material.Air)
+			end
+		end
+	end
+end
+
+function gamma.limpiar(t) -- borra las piezas que quedaron enteras dentro del lazo
+	local l, m = t.lazo, 0.6
+	local params = OverlapParams.new()
+	params.FilterType, params.FilterDescendantsInstances = Enum.RaycastFilterType.Exclude, t.fuera
+	local centro = CFrame.new((l.x0 + l.x1) / 2, l.y - FONDO / 2 + 5, (l.z0 + l.z1) / 2)
+	for _, p in ipairs(workspace:GetPartBoundsInBox(centro, Vector3.new(l.x1 - l.x0, FONDO, l.z1 - l.z0), params)) do
+		if not p:IsA("Terrain") and not esPersonaje(p) then
+			local c, s = p.CFrame, p.Size / 2
+			local r, u, v = c.RightVector * s.X, c.UpVector * s.Y, c.LookVector * s.Z
+			local ex = math.abs(r.X) + math.abs(u.X) + math.abs(v.X)
+			local ez = math.abs(r.Z) + math.abs(u.Z) + math.abs(v.Z)
+			local q = p.Position
+			if q.X - ex >= l.x0 - m and q.X + ex <= l.x1 + m and q.Z - ez >= l.z0 - m and q.Z + ez <= l.z1 + m
+				and l.dentro(q.X, q.Z) then
+				p:Destroy()
+			end
+		end
+	end
+end
+
+local function cortarRayo(punto, _, fuera)
+	gamma.camino = gamma.camino or {}
+	local camino = gamma.camino
+	local ultimo = camino[#camino]
+	if ultimo then
+		local largo = Vector3.new(punto.X - ultimo.X, 0, punto.Z - ultimo.Z)
+		if largo.Magnitude < 1 then return end
+		if largo.Magnitude < 40 then
+			local medio = (ultimo + punto) / 2 - Vector3.new(0, FONDO / 2 - 5, 0)
+			local c = cortador(Vector3.new(gamma.ANCHO, FONDO, largo.Magnitude + gamma.ANCHO), CFrame.lookAt(medio, medio + largo))
+			table.insert(cola, { cortadores = { c }, fuera = fuera })
+		else
+			table.clear(camino)
+		end
+	end
+	table.insert(camino, punto)
+	-- ¿se cerró la figura?
+	for i = #camino - 8, 1, -1 do
+		if ((camino[i] - punto) * Vector3.new(1, 0, 1)).Magnitude <= 3 then
+			local lazo = {}
+			for n = i, #camino do table.insert(lazo, camino[n]) end
+			local medio = (camino[i] + punto) / 2 - Vector3.new(0, FONDO / 2 - 5, 0)
+			local v = (camino[i] - punto) * Vector3.new(1, 0, 1)
+			if v.Magnitude > 0.05 then -- sella el hueco del cierre
+				local c = cortador(Vector3.new(gamma.ANCHO, FONDO, v.Magnitude + 1), CFrame.lookAt(medio, medio + v))
+				table.insert(cola, { cortadores = { c }, fuera = fuera })
+			end
+			rellenar(lazo, fuera)
+			gamma.camino = {}
+			break
+		end
+	end
+	if #gamma.camino > 600 then table.remove(gamma.camino, 1) end
+	trabajar()
+end
+
+---------------- NAVE CAPULLO ROBÓTICA ----------------
+function gamma.capullo(pos, esc)
+	local m = Instance.new("Model")
+	local TINTA, PLOMO = Color3.fromRGB(18, 18, 18), Color3.fromRGB(110, 106, 96)
+	local function pz(tam, off, color, material, ovalo)
+		local p = bloque(tam * esc, CFrame.new(pos) * CFrame.new(off.Position * esc) * off.Rotation, color, material, m)
+		p.CanCollide, p.CanQuery = false, false
+		if ovalo then Instance.new("SpecialMesh", p).MeshType = Enum.MeshType.Sphere end
+		return p
+	end
+	m.PrimaryPart = pz(Vector3.new(3.6, 6, 3.6), CFrame.new(), CRE, nil, true)
+	for i = 0, 5 do -- pétalos blindados
+		local g = CFrame.Angles(0, i * math.pi / 3, 0)
+		pz(Vector3.new(1.5, 5, 0.5), g * CFrame.new(0, -0.3, -1.75), i % 2 == 0 and TINTA or PLOMO, Enum.Material.Metal, true)
+	end
+	pz(Vector3.new(1, 1, 1), CFrame.new(0, 0.6, -1.9), Color3.fromRGB(120, 255, 90), Enum.Material.Neon, true) -- ojo
+	pz(Vector3.new(2, 0.7, 2), CFrame.new(0, 3, 0), TINTA, Enum.Material.Metal, true)
+	pz(Vector3.new(1.2, 1.2, 1.2), CFrame.new(0, -3.2, 0), PLOMO, Enum.Material.Metal, true) -- emisor
+	m.Parent = workspace
+	return m
+end
+
 local function disparar(sat, escala, dt)
-	local origen = centroVuelo - UP * 10 * escala
+	local salida = centroVuelo - UP * 9 * escala
+	local meta = centroVuelo - UP * 20 * escala
+	if not gamma.nave then
+		gamma.nave = gamma.capullo(salida, escala)
+		gamma.sale = 0
+	end
+	gamma.sale = math.min(gamma.sale + dt / 1.2, 1) -- el satélite lanza la nave
+	local aqui = salida:Lerp(meta, 1 - (1 - gamma.sale) ^ 3)
+	gamma.nave:PivotTo(CFrame.new(aqui) * CFrame.Angles(0, os.clock() * 0.8, 0))
+	if gamma.sale < 1 then return end
+	local origen = aqui - UP * 3.8 * escala
 	local propio = juegoPropio()
-	local fuera = { sat, cuarto, jugador.Character, gamma.haz }
+	local fuera = { sat, cuarto, jugador.Character, gamma.nave }
+	if gamma.haz then table.insert(fuera, gamma.haz) end
 	for p in pairs(gamma.ocultas) do table.insert(fuera, p) end
 	local params = RaycastParams.new()
 	params.FilterType, params.FilterDescendantsInstances = Enum.RaycastFilterType.Exclude, fuera
@@ -3278,25 +3459,26 @@ local function disparar(sat, escala, dt)
 		gamma.haz = bloque(Vector3.one, CFrame.new(origen), Color3.fromRGB(120, 255, 90), Enum.Material.Neon, workspace)
 		gamma.haz.CanCollide, gamma.haz.CanQuery = false, false
 	end
-	local grueso = radio * (0.35 + math.random() * 0.15)
+	local grueso = 0.25
 	gamma.haz.Size = Vector3.new(grueso, grueso, (punto - origen).Magnitude)
 	gamma.haz.CFrame = CFrame.lookAt((origen + punto) / 2, punto, Vector3.zAxis)
 	gamma.haz.Transparency = 0.25
 	gamma.reloj += dt
-	if gamma.reloj < 0.15 or not golpe then return end
+	if gamma.reloj < 0.05 or not golpe then return end
 	gamma.reloj = 0
-	chorro(punto, radio * 0.4)
-	if propio then workspace.Terrain:FillBall(punto, radio, Enum.Material.Air) end
+	chorro(punto, 0.5)
+	if propio then
+		mensaje.Text = "Rayo: destrucción real"
+		cortarRayo(punto, radio, fuera)
+		return
+	end
+	mensaje.Text = "Rayo solo visual: este juego no es tuyo"
 	local zona = OverlapParams.new()
 	zona.FilterType, zona.FilterDescendantsInstances = Enum.RaycastFilterType.Exclude, fuera
 	for _, p in ipairs(workspace:GetPartBoundsInRadius(punto, radio, zona)) do
-		if p.Parent and not p:IsA("Terrain") and not esPersonaje(p) then
-			if propio then
-				p:Destroy()
-			elseif p.Size.Magnitude < 200 then -- en juegos ajenos solo se ve borrado
-				p.LocalTransparencyModifier = 1
-				gamma.ocultas[p] = true
-			end
+		if not p:IsA("Terrain") and not esPersonaje(p) and p.Size.Magnitude < 200 then
+			p.LocalTransparencyModifier = 1
+			gamma.ocultas[p] = true
 		end
 	end
 end
