@@ -1,3 +1,4 @@
+
 -- CÁMARA DE CINE v11 - CÓDIGO INTEGRADO (5 SECCIONES)
 -- Adaptación de compatibilidad: inicialización tolerante y recuperación de cámara.
 local Players = game:GetService("Players")
@@ -942,7 +943,8 @@ local RADIO, MAX_PIEZAS = 220, 350 -- más piezas = más detalle, pero más lag
 local gente, actualizarBucle = {}, nil
 
 local function contar()
-	local c = 0	for n = 1, FIJAS do if camaras[n] then c += 1 end end
+	local c = 0
+	for n = 1, FIJAS do if camaras[n] then c += 1 end end
 	bDejar.Text = "Dejar cámara " .. c .. "/9"
 end
 
@@ -1463,7 +1465,8 @@ acomodar = function()
 	end
 	if pestana == 1 then
 		titulo(sControl)
-		fila({ bActiva, bVista, bAim }, 3, 56)		titulo(sObjetivo)
+		fila({ bActiva, bVista, bAim }, 3, 56)
+		titulo(sObjetivo)
 		fila({ bMarcar }, 1, 56)
 	elseif pestana == 2 then
 		titulo(sObjetivo)
@@ -1979,7 +1982,8 @@ local function ponerSatelite()
 		local frente = piezas[1].p.CFrame.LookVector * Vector3.new(1, 0, 1)
 		frente = frente.Magnitude > 0.1 and frente.Unit or Vector3.zAxis
 		punto = piezas[1].p.Position + frente * (12 + TAMANOS[iTam][2] * 30) -- a tu altura, delante
-	elseif cabeza then		punto = cabeza.Position + cabeza.CFrame.LookVector * (12 + TAMANOS[iTam][2] * 30)
+	elseif cabeza then
+		punto = cabeza.Position + cabeza.CFrame.LookVector * (12 + TAMANOS[iTam][2] * 30)
 	else
 		return false
 	end
@@ -2523,7 +2527,8 @@ local function crearRobot(pos, mira, esc)
 		table.insert(r.piezas, { off = off, tipo = tipo, tam = tam })
 		table.insert(r.partes, p)
 		return p
-	end	local CIL, BOLA = Enum.PartType.Cylinder, Enum.PartType.Ball
+	end
+	local CIL, BOLA = Enum.PartType.Cylinder, Enum.PartType.Ball
 	local vert = CFrame.Angles(0, 0, math.rad(90))
 	pz(Vector3.new(0.75, 0.65, 0.75), CRE, CFrame.new(), nil, "puno").Transparency = 1
 	pz(Vector3.new(0.35, 0.35, 1.5), GRI, CFrame.new(), nil, "antebrazo").Transparency = 1
@@ -2980,7 +2985,8 @@ end)
 gui.Destroying:Connect(function() vigia:Disconnect() end)
 
 -- al morir: cerrar vistas, grabación y las cámaras que te seguían
-function opt.api.normalidad()	if viendo then cerrar() end
+function opt.api.normalidad()
+	if viendo then cerrar() end
 	if enVivo then cerrarVivo(false) end
 	parar()
 	marcando = false
@@ -3411,7 +3417,8 @@ end
 function gamma.capullo(pos, esc)
 	local m = Instance.new("Model")
 	local TINTA, PLOMO = Color3.fromRGB(18, 18, 18), Color3.fromRGB(110, 106, 96)
-	local function pz(tam, off, color, material, ovalo)		local p = bloque(tam * esc, CFrame.new(pos) * CFrame.new(off.Position * esc) * off.Rotation, color, material, m)
+	local function pz(tam, off, color, material, ovalo)
+		local p = bloque(tam * esc, CFrame.new(pos) * CFrame.new(off.Position * esc) * off.Rotation, color, material, m)
 		p.CanCollide, p.CanQuery = false, false
 		if ovalo then Instance.new("SpecialMesh", p).MeshType = Enum.MeshType.Sphere end
 		return p
@@ -3873,7 +3880,8 @@ local function volar(sat, dt)
 	camara.CameraType, camara.FieldOfView = Enum.CameraType.Scriptable, fuerte and 76 or 70
 	camara.CFrame = CFrame.lookAt(centroVuelo - mira.LookVector * 60 * escala, centroVuelo)
 	if gamma.on then disparar(sat, escala, dt) end
-endUIS.InputBegan:Connect(function(i, enInterfaz)
+end
+UIS.InputBegan:Connect(function(i, enInterfaz)
 	if piloto and not enInterfaz and esToque(i) and i.Position.X > obtenerCamara().ViewportSize.X * 0.4 then dedoCam = i end
 end)
 UIS.InputChanged:Connect(function(i)
