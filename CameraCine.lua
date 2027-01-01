@@ -612,6 +612,10 @@ local function encender()
 			actualPos = actualPos:Lerp(posicion, t)
 		end
 		actualRot = actualRot:Lerp(meta, t)
+		-- AIM: apunta desde donde la cámara está de verdad, también con suavizado
+		if aim and blanco and not enToma and (centro - actualPos).Magnitude > 0.5 then
+			actualRot = CFrame.lookAt(actualPos, centro).Rotation * CFrame.Angles(0, 0, inclinar)
+		end
 		local cine = CFrame.new(actualPos) * actualRot
 		giro += dt * 4
 		for _, d in ipairs(piezas) do
@@ -1635,8 +1639,14 @@ local function tomarFoto(boton)
 	local foto = nuevaToma()
 	if not foto then return end
 	cuadro(foto)
-	table.insert(fotos, foto)
-	if #fotos > 15 then table.remove(fotos, 1) end
+	local todo = foto.cuadros[1]
+	for n = 1, TOTAL do -- una foto por cámara, para borrarlas de una en una
+		if todo.cams[n] then
+			table.insert(fotos, { gente = foto.gente, actores = foto.actores, camara = n,
+				cuadros = { { cams = { [n] = todo.cams[n] }, partes = todo.partes } } })
+		end
+	end
+	while #fotos > 40 do table.remove(fotos, 1) end
 	local antes = boton.Text
 	boton.Text = "✔ Guardada"
 	task.delay(1, function() boton.Text = antes end)
@@ -1839,6 +1849,7 @@ ver = function(tabla, i)
 end
 
 ---------------- ALMACÉN ----------------
+local abrirDeNuevo
 local function refrescar()
 	for _, b in ipairs(elementos) do b:Destroy() end
 	elementos = {}
@@ -1848,14 +1859,34 @@ local function refrescar()
 		b.Activated:Connect(function() ver(videos, i) end)
 		table.insert(elementos, b)
 	end
-	for i in ipairs(fotos) do
-		local b = btn(menu, UDim2.new(), UDim2.new(), "Foto " .. i, CLARO)
+	for i, f in ipairs(fotos) do
+		local b = btn(menu, UDim2.new(), UDim2.new(), "Foto " .. i .. (f.camara and " · CAM " .. f.camara or ""), CLARO)
 		b.TextColor3 = TEXTO
 		b.Activated:Connect(function() ver(fotos, i) end)
 		table.insert(elementos, b)
 	end
+	if #videos + #fotos > 0 then
+		local b = btn(menu, UDim2.new(), UDim2.new(), "Borrar todo", Color3.fromRGB(150, 35, 35))
+		local seguro = false
+		b.Activated:Connect(function()
+			if not seguro then
+				seguro, b.Text = true, "Toca otra vez"
+				task.delay(3, function() seguro = false if b.Parent then b.Text = "Borrar todo" end end)
+				return
+			end
+			table.clear(videos)
+			table.clear(fotos)
+			task.defer(function() abrirDeNuevo() end)
+		end)
+		table.insert(elementos, b)
+	end
 	if pestana == 4 then task.defer(acomodar) end
 	info.Text = #elementos == 0 and "Todavía no grabaste nada" or ("Videos: " .. #videos .. "   Fotos: " .. #fotos)
+end
+
+abrirDeNuevo = function()
+	refrescar()
+	acomodar()
 end
 
 local function abrirPestana(i)
@@ -1910,7 +1941,7 @@ local TAMANOS = {
 for _, t in ipairs(TAMANOS) do t[2] /= 46.6 end
 local iTam, punto = 5, nil
 local bSat = crearBoton(satBot, "Poner satélite")
-local bApuntar = crearBoton(satBot, "Rayo: ON")
+local bApuntar = crearBoton(satBot, "Rayo: OFF")
 local bEnviar = crearBoton(satBot, "Enviar 9 cámaras")
 local bDur = crearBoton(satBot, "Duración: 60 s")
 local bTams = {}
@@ -1938,23 +1969,51 @@ local function crearSatelite(cf, escala)
 	local CIL, BOLA, NEON = Enum.PartType.Cylinder, Enum.PartType.Ball, Enum.Material.Neon
 	local de_pie = CFrame.Angles(0, 0, math.rad(90))
 	local function en(x, y, z) return CFrame.new(x, y, z or 0) end
-	m.PrimaryPart = pz(Vector3.new(10, 5, 5), TINTA, de_pie, CIL)
-	for _, y in ipairs({ -3.5, 0, 3.5 }) do
-		pz(Vector3.new(0.6, 5.6, 5.6), CREMA, en(0, y) * de_pie, CIL)
+	m.PrimaryPart = pz(Vector3.new(0.2, 0.2, 0.2), TINTA, de_pie)
+	m.PrimaryPart.Transparency = 1
+	local METAL = Enum.Material.Metal
+	local function aro(y, radio, alto, ancho, abierto)
+		for i = 0, 15 do
+			local a = i / 16 * math.pi * 2
+			if not (abierto and math.sin(a) > 0.8) then
+				local donde = en(math.cos(a) * radio, y, math.sin(a) * radio) * CFrame.Angles(0, -a, 0)
+				pz(Vector3.new(ancho, alto, radio * 0.41), i % 2 == 0 and CREMA or TINTA, donde, nil, METAL)
+			end
+		end
 	end
-	pz(Vector3.new(4.5, 4.5, 4.5), PLOMO, en(0, 5, 0), BOLA)
-	for _, x in ipairs({ -1, 1 }) do
-		pz(Vector3.new(5, 0.6, 0.6), PLOMO, en(x * 5, 0))
-		for _, px in ipairs({ 11, 18.5 }) do pz(Vector3.new(7, 0.3, 8), TINTA, en(x * px, 0)) end
-		for _, px in ipairs({ 7.5, 14.75, 22 }) do pz(Vector3.new(0.4, 0.5, 8.4), CREMA, en(x * px, 0)) end
-		pz(Vector3.new(14.5, 0.5, 0.4), CREMA, en(x * 14.75, 0))
-		pz(Vector3.new(1, 1, 1), CREMA, en(x * 22.8, 0), BOLA, NEON)
-		pz(Vector3.new(0.25, 5, 0.25), PLOMO, en(x * 1.2, 8.5))
-		pz(Vector3.new(0.8, 0.8, 0.8), CREMA, en(x * 1.2, 11), BOLA)
+	aro(-3.5, 10.5, 1, 1.2)
+	aro(4, 10.5, 1, 1.2)
+	aro(5.2, 7, 0.6, 0.8)
+	aro(-4.6, 6, 0.5, 0.8)
+	for i = 0, 7 do -- columnas curvas; atrás queda libre para el cohete
+		local a = (i + 0.5) / 8 * math.pi * 2
+		if math.sin(a) < 0.8 then
+			local x, z = math.cos(a) * 10.7, math.sin(a) * 10.7
+			pz(Vector3.new(0.5, 7.5, 0.5), PLOMO, en(x, 0.25, z), nil, METAL)
+			pz(Vector3.new(1, 1, 1), CREMA, en(x, 0.25, z), BOLA)
+		end
 	end
-	pz(Vector3.new(0.6, 9.8, 9.8), TINTA, en(0, -5.6) * de_pie, CIL)
-	pz(Vector3.new(0.8, 9, 9), CREMA, en(0, -6.1) * de_pie, CIL)
-	pz(Vector3.new(2.4, 1.8, 1.8), PLOMO, en(0, -7.6) * de_pie, CIL)
+	for i = 0, 3 do -- radios de arriba y abajo
+		local g = CFrame.Angles(0, i * math.pi / 4, 0)
+		pz(Vector3.new(21, 0.4, 0.5), PLOMO, en(0, 4.1) * g, nil, METAL)
+		pz(Vector3.new(21, 0.4, 0.5), PLOMO, en(0, -3.6) * g, nil, METAL)
+	end
+	pz(Vector3.new(3, 3, 3), CREMA, en(0, 5.6), BOLA)
+	pz(Vector3.new(0.3, 4, 0.3), PLOMO, en(0, 8.5))
+	pz(Vector3.new(1, 1, 1), CREMA, en(0, 11), BOLA, NEON)
+	for _, x in ipairs({ -1, 1 }) do -- alas a la altura del aro de abajo
+		pz(Vector3.new(2.5, 0.6, 0.6), PLOMO, en(x * 11.8, -3.5), nil, METAL)
+		for _, px in ipairs({ 15.2, 20.2 }) do
+			pz(Vector3.new(4.4, 0.25, 9), TINTA, en(x * px, -3.5), nil, METAL)
+			for _, z in ipairs({ -2.25, 0, 2.25 }) do pz(Vector3.new(4.4, 0.35, 0.2), CREMA, en(x * px, -3.5, z)) end
+		end
+		for _, px in ipairs({ 12.9, 17.7, 22.6 }) do pz(Vector3.new(0.35, 0.5, 9.4), CREMA, en(x * px, -3.5)) end
+		pz(Vector3.new(0.9, 0.9, 0.9), CREMA, en(x * 22.8, -3.5), BOLA, NEON)
+		pz(Vector3.new(0.25, 4, 0.25), PLOMO, en(x * 4, 7))
+	end
+	pz(Vector3.new(0.6, 8, 8), TINTA, en(0, -4.9) * de_pie, CIL)
+	pz(Vector3.new(0.8, 7.2, 7.2), CREMA, en(0, -5.5) * de_pie, CIL)
+	pz(Vector3.new(3, 1.8, 1.8), PLOMO, en(0, -7.2) * de_pie, CIL)
 	pz(Vector3.new(1.3, 1.3, 1.3), CREMA, en(0, -9, 0), BOLA, NEON)
 	m:ScaleTo(escala or TAMANOS[iTam][2])
 	m:PivotTo(cf * de_pie)
@@ -1976,6 +2035,7 @@ local function colocarSatelite() -- queda exactamente donde lo dejaste
 end
 
 local function ponerSatelite()
+	if satelite then return true end -- ya está puesto: no se mueve
 	local char = jugador.Character
 	local cabeza = char and char:FindFirstChild("Head")
 	if activa and piezas[1] then
@@ -1989,8 +2049,6 @@ local function ponerSatelite()
 	end
 	if not satelite then
 		satelite = crearSatelite(CFrame.new(punto), TAMANOS[iTam][2])
-		apuntar = true
-		bApuntar.Text = "Rayo: ON"
 	end
 	colocarSatelite()
 	bSat.Text = "Quitar satélite"
@@ -2008,7 +2066,10 @@ for i, b in ipairs(bTams) do
 	b.Activated:Connect(function()
 		iTam = i
 		marcarTam()
-		if satelite then colocarSatelite() end
+		if satelite then
+			punto = satelite:GetPivot().Position -- cambia de tamaño sin moverse
+			colocarSatelite()
+		end
 	end)
 end
 
@@ -2061,9 +2122,22 @@ for n = 1, FIJAS do
 		if solos[n] then pararSolo(n) return end
 		if not camaras[n] then satCams[n].Text = "CAM " .. n .. " vacía" return end
 		solos[n] = nuevaToma()
+		if solos[n] then solos[n].solo = true end
 		textoSolo(n)
 	end)
 end
+
+local bBorrarSolos = crearBoton(satCams, "Borrar las 9")
+bBorrarSolos.Activated:Connect(function()
+	table.clear(solos)
+	for i = #videos, 1, -1 do
+		if videos[i].solo then table.remove(videos, i) end
+	end
+	for n = 1, FIJAS do textoSolo(n) end
+	if pestana == 4 then refrescar() end
+	bBorrarSolos.Text = "Borradas"
+	task.delay(1.5, function() bBorrarSolos.Text = "Borrar las 9" end)
+end)
 
 local function compuerta() -- se abre bajo el satélite y devuelve el punto de salida
 	if not satelite then return nil end
@@ -2115,6 +2189,15 @@ bEnviar.Activated:Connect(function()
 	local blanco = raizDe(objetivo)
 	if not blanco then bEnviar.Text = "Marca primero" return end
 	if enviando then return end
+	local puestas = 0
+	for n = 1, FIJAS do
+		if camaras[n] and camaras[n].persigue then puestas += 1 end
+	end
+	if puestas == FIJAS then
+		bEnviar.Text = "Ya están desplegadas"
+		task.delay(2, function() bEnviar.Text = "Enviar 9 cámaras" end)
+		return
+	end
 	enviando = true
 	bEnviar.Text = "Viene la nave..."
 	local char = jugador.Character
@@ -2314,7 +2397,7 @@ function opt.api.enSatelite(b) -- agrega un botón al final de la pestaña Saté
 		scroll.CanvasSize = UDim2.fromOffset(0, alto + 84)
 	end
 end
-opt.api.extra, opt.api.estilo = extra, estilo
+opt.api.extra, opt.api.estilo, opt.api.camaras = extra, estilo, camaras
 for _, b in ipairs(menu:GetChildren()) do
 	if b:IsA("TextButton") and b.Text == "Enviar 9 cámaras" then
 		b.Activated:Connect(function() -- el texto "Marca primero" ya no se queda pegado
@@ -2454,7 +2537,6 @@ local function tomarFoto(m, r)
 	end
 	refrescar()
 end
-
 bUna.Activated:Connect(function() if enVisor then borrarFoto(enVisor) end end)
 bTodas.Activated:Connect(function()
 	for i = #fotos, 1, -1 do borrarFoto(fotos[i]) end
@@ -3004,7 +3086,7 @@ local api = opt.api
 local UP = Vector3.yAxis
 local NEG, CRE, GRI = Color3.fromRGB(22, 22, 24), Color3.fromRGB(222, 212, 190), Color3.fromRGB(80, 78, 74)
 local cuarto, cuerpo, humano, raizReal, anclado, conexion, sg, cohete
-local mirando, salto, aterrizando, ocupado = false, false, false, false
+local mirando, aterrizando, ocupado = false, false, false
 local partes, vistas, actores = {}, {}, {}
 
 ---------------- BOTONES ----------------
@@ -3016,15 +3098,17 @@ local function boton(x, texto)
 	return b
 end
 local bSalir, bAmpliar = boton(-215, "Salir"), boton(-105, "Pantallas")
-local bVer, bSaltar = boton(5, "Ver abajo"), boton(115, "Saltar")
+local bVer = boton(5, "Ver abajo")
 panel.ZIndex = 40
 local function boton2(x, texto)
 	local b = boton(x, texto)
 	b.Position = UDim2.new(0.5, x, 0, 140)
 	return b
 end
-local bPiloto, bAvanzar = boton2(-215, "Modo piloto"), boton2(-105, "Avanzar")
-local bGirar, bCohete = boton2(5, "Girar"), boton2(115, "Cohete")
+local bPiloto, bCohete = boton2(-215, "Modo piloto"), boton2(115, "Cohete")
+local bLevantar = boton2(5, "Levantarse")
+bLevantar.Visible = false
+local sentado, animSentado = false, nil
 local bJoyC = boton2(225, "Joy: AUTO")
 local bArriba = redondo(nuevo("TextButton", panel, UDim2.new(1, -80, 1, -170), UDim2.fromOffset(55, 55), "▲"))
 local bAbajo = redondo(nuevo("TextButton", panel, UDim2.new(1, -80, 1, -105), UDim2.fromOffset(55, 55), "▼"))
@@ -3043,7 +3127,12 @@ caja.BackgroundTransparency, caja.Visible = 1, false
 local orden = Instance.new("UIGridLayout", caja)
 orden.CellSize, orden.CellPadding = UDim2.fromOffset(95, 34), UDim2.fromOffset(5, 4)
 orden.SortOrder = Enum.SortOrder.LayoutOrder
-for i, b in ipairs({ bSalir, bPiloto, bCohete, bAmpliar, bVer, bAvanzar, bGirar, bSaltar, bJoyC }) do
+caja.AnchorPoint, caja.Position, caja.Size = Vector2.new(0.5, 1), UDim2.new(0.5, 0, 1, -6), UDim2.fromOffset(395, 72)
+local escalaCaja = Instance.new("UIScale", caja)
+local function ajustar() escalaCaja.Scale = math.clamp(workspace.CurrentCamera.ViewportSize.X / 820, 0.6, 1.25) end
+workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(ajustar)
+ajustar()
+for i, b in ipairs({ bSalir, bPiloto, bCohete, bAmpliar, bVer, bJoyC, bLevantar }) do
 	b.Parent, b.LayoutOrder = caja, i
 	api.estilo(b)
 	b.TextSize = 13
@@ -3103,6 +3192,30 @@ end
 
 local mover, aterrizar -- se definen abajo
 
+local function levantar()
+	if not sentado then return end
+	sentado, bLevantar.Visible = false, false
+	if animSentado then animSentado:Stop() end
+	local raiz = cuerpo and cuerpo:FindFirstChild("HumanoidRootPart")
+	if raiz then
+		raiz.CFrame += Vector3.new(0, 1, 1.5)
+		raiz.Anchored = false
+	end
+end
+
+local function sentar(asiento)
+	local raiz = cuerpo and cuerpo:FindFirstChild("HumanoidRootPart")
+	if not raiz or sentado or piloto then return end
+	sentado, bLevantar.Visible = true, true
+	raiz.Anchored = true
+	raiz.CFrame = CFrame.new(asiento.Position + Vector3.new(0, 1.7, 0))
+	pcall(function()
+		local anim = jugador.Character.Animate.sit:FindFirstChildOfClass("Animation")
+		animSentado = humano:FindFirstChildOfClass("Animator"):LoadAnimation(anim)
+		animSentado:Play()
+	end)
+end
+
 local function construir(c)
 	local function en(x, y, z) return CFrame.new(c + Vector3.new(x, y, z)) end
 	bloque(Vector3.new(24, 1, 24), en(0, -5, 0), GRI, Enum.Material.DiamondPlate)
@@ -3161,20 +3274,26 @@ local function construir(c)
 	for fx = -4, 4 do
 		for fz = 0, 1 do bloque(Vector3.new(0.6, 0.2, 0.5), en(fx * 0.75, -1.5, -8.3 + fz * 0.7), GRI) end
 	end
-	local avanzar = bloque(Vector3.new(3, 0.6, 1.6), en(-2.2, -1.35, -6), Color3.fromRGB(70, 160, 90))
-	local girar = bloque(Vector3.new(3, 0.6, 1.6), en(2.2, -1.35, -6), Color3.fromRGB(60, 120, 200))
-	cartel(avanzar, Enum.NormalId.Top, "AVANZAR", Color3.fromRGB(40, 110, 60), function() mover(30, 0) end)
-	cartel(girar, Enum.NormalId.Top, "GIRAR", Color3.fromRGB(35, 80, 150), function() mover(0, math.rad(45)) end)
+	local function flecha(x, z, texto, dx, dz)
+		local tecla = bloque(Vector3.new(1.7, 0.6, 1.1), en(x, -1.35, z), CRE)
+		cartel(tecla, Enum.NormalId.Top, texto, NEG, function() mover(dx, dz) end)
+	end
+	flecha(0, -6.6, "↑", 0, -1)
+	flecha(0, -5.4, "↓", 0, 1)
+	flecha(-1.9, -5.4, "←", -1, 0)
+	flecha(1.9, -5.4, "→", 1, 0)
 
 	-- botón de aterrizaje
 	bloque(Vector3.new(2, 2.4, 2), en(8.5, -3.3, -7), NEG)
 	local rojo = bloque(Vector3.new(1.6, 0.8, 1.6), en(8.5, -1.7, -7), Color3.fromRGB(220, 40, 40), Enum.Material.Neon)
 	cartel(rojo, Enum.NormalId.Top, "ATERRIZAR", Color3.fromRGB(150, 25, 25), function() aterrizar() end)
-	-- sillas
+	-- las dos sillas: tócalas para sentarte
 	for _, x in ipairs({ -3, 3 }) do
-		bloque(Vector3.new(2, 0.5, 2), en(x, -3.2, -2), NEG)
-		bloque(Vector3.new(2, 2.6, 0.5), en(x, -1.8, -0.9), NEG)
+		local asiento = bloque(Vector3.new(2, 0.5, 2), en(x, -3.2, -2), NEG)
+		local respaldo = bloque(Vector3.new(2, 2.6, 0.5), en(x, -1.8, -0.9), CRE)
 		bloque(Vector3.new(0.5, 1.3, 0.5), en(x, -4, -2), GRI)
+		tocable(asiento, function() sentar(asiento) end)
+		tocable(respaldo, function() sentar(asiento) end)
 	end
 end
 
@@ -3493,24 +3612,36 @@ local function copiar(x)
 	return c
 end
 
-local function monitores() -- las cámaras del menú Monitores
+local function monitores() -- las 9 cámaras, puestas a mano o enviadas
 	local t = {}
-	for _, m in ipairs(menu.Parent:GetChildren()) do
-		local v = m:IsA("TextButton") and m:FindFirstChildOfClass("ViewportFrame")
-		if v then
-			local activa9 = false
-			for _, x in ipairs(m:GetChildren()) do
-				if x:IsA("TextLabel") and x.Text:sub(1, #"●") == "●" then activa9 = true end
-			end
-			table.insert(t, { lente = v.CurrentCamera, activa = activa9 })
-		end
+	for n = 1, 9 do
+		local c = api.camaras[n]
+		t[n] = { activa = c ~= nil, cf = c and c.cf * CFrame.new(0, 0, -2.3) }
 	end
 	return t
 end
 
+local ampliada, celdas = nil, {}
+local function poner(n)
+	ampliada = n
+	for i, f in ipairs(celdas) do
+		f.Visible = not n or i == n
+		f.Position = i == n and UDim2.fromOffset(3, 3) or UDim2.new(((i - 1) % 3) / 3, 3, math.floor((i - 1) / 3) / 3, 3)
+		f.Size = i == n and UDim2.new(1, -6, 1, -6) or UDim2.new(1 / 3, -6, 1 / 3, -6)
+	end
+end
+local function ampliarCam(n)
+	if rejilla.Parent ~= grande then
+		rejilla.Parent, grande.Visible, bAmpliar.Text = grande, true, "Cerrar"
+		poner(n)
+	else
+		poner(ampliada ~= n and n or nil)
+	end
+end
 for n = 1, 9 do
 	local f = nuevo("Frame", rejilla, UDim2.new(((n - 1) % 3) / 3, 3, math.floor((n - 1) / 3) / 3, 3), UDim2.new(1 / 3, -6, 1 / 3, -6))
 	f.BackgroundColor3 = Color3.fromRGB(45, 55, 65)
+	celdas[n] = f
 	local v = nuevo("ViewportFrame", f, UDim2.new(), UDim2.fromScale(1, 1))
 	v.BackgroundTransparency = 1
 	v.Ambient, v.LightColor = Color3.fromRGB(180, 180, 180), Color3.new(1, 1, 1)
@@ -3519,6 +3650,9 @@ for n = 1, 9 do
 	local t = nuevo("TextLabel", f, UDim2.new(), UDim2.fromOffset(110, 18), "CAM " .. n .. " vacía")
 	t.BackgroundTransparency, t.TextSize = 0.4, 11
 	vistas[n] = { mundo = Instance.new("WorldModel", v), lente = lente, titulo = t }
+	local tocar = nuevo("TextButton", f, UDim2.new(), UDim2.fromScale(1, 1), "")
+	tocar.BackgroundTransparency, tocar.ZIndex = 1, 5
+	tocar.Activated:Connect(function() ampliarCam(n) end)
 end
 
 local function filmar(n, origen, gente)
@@ -3528,7 +3662,7 @@ local function filmar(n, origen, gente)
 		if d.centro then d.mundo:ClearAllChildren() d.centro = nil actores[n] = {} end
 		return
 	end
-	local cf = origen.lente.CFrame
+	local cf = origen.cf
 	d.lente.CFrame = cf
 	if not d.centro or (cf.Position - d.centro).Magnitude > 30 then
 		d.centro = cf.Position
@@ -3581,11 +3715,13 @@ end
 ---------------- SALIR ----------------
 local function cerrarGrande()
 	grande.Visible, bAmpliar.Text = false, "Pantallas"
+	poner(nil)
 	if sg and sg.Parent then rejilla.Parent = sg end
 end
 
 local function salir()
 	if not cuarto then return end
+	sentado, bLevantar.Visible, animSentado = false, false, nil
 	if conexion then conexion:Disconnect() conexion = nil end
 	cerrarGrande()
 	rejilla.Visible, rejilla.Parent = false, gui
@@ -3604,7 +3740,7 @@ local function salir()
 	joy.base.Parent, joy.base.Visible = mandos, false
 	piloto, vuelo, dedoCam = false, 0, nil
 	bPiloto.Text = "Modo piloto"
-	for _, b in ipairs({ bVer, bSaltar, bAmpliar, bAvanzar, bGirar, bCohete }) do b.Visible = true end
+	for _, b in ipairs({ bVer, bAmpliar, bCohete }) do b.Visible = true end
 	bArriba.Visible, bAbajo.Visible = false, false
 	cuarto, cuerpo, humano, sg = nil, nil, nil, nil
 	mirando, aterrizando, ocupado, panel.Visible = false, false, false, false
@@ -3626,13 +3762,12 @@ local function desplazar(sat, delta)
 	if cohete then cohete:PivotTo(cohete:GetPivot() + delta) end
 end
 
-mover = function(distancia, giro)
+mover = function(dx, dz)
 	local sat = api.extra.vivos()
 	if not sat or ocupado or aterrizando and not cohete or not cuarto or piloto then return end
 	ocupado = true
-	opt.rumbo = (opt.rumbo or 0) + giro
-	local frente = CFrame.Angles(0, opt.rumbo, 0):VectorToWorldSpace(-Vector3.zAxis)
-	mensaje.Text = distancia > 0 and "Avanzando..." or "Girando rumbo: " .. math.floor(math.deg(opt.rumbo) % 360) .. "°"
+	local distancia, frente = 30, Vector3.new(dx, 0, dz)
+	mensaje.Text = "Moviendo el satélite..."
 	task.spawn(function()
 		local hecho = 0
 		while hecho < distancia and cuarto and sat.Parent do
@@ -3657,13 +3792,23 @@ local function hacerCohete(pos)
 	local pie = CFrame.Angles(0, 0, math.rad(90))
 	local CIL = Enum.PartType.Cylinder
 	local TINTA, PLOMO = Color3.fromRGB(18, 18, 18), Color3.fromRGB(110, 106, 96)
-	m.PrimaryPart = pz(Vector3.new(5, 2.6, 2.6), pie, TINTA, CIL)
-	for _, y in ipairs({ -2.2, 0, 2.2 }) do pz(Vector3.new(0.35, 2.8, 2.8), CFrame.new(0, y, 0) * pie, CRE, CIL) end
+	m.PrimaryPart = pz(Vector3.new(5, 2.6, 2.6), pie, CRE, CIL)
+	for _, y in ipairs({ -2.2, 0, 2.2 }) do pz(Vector3.new(0.35, 2.8, 2.8), CFrame.new(0, y, 0) * pie, TINTA, CIL) end
 	for i, d in ipairs({ 2.3, 1.8, 1.3, 0.8 }) do
 		pz(Vector3.new(0.45, d, d), CFrame.new(0, 2.3 + i * 0.42, 0) * pie, i % 2 == 0 and CRE or TINTA, CIL)
 	end
 	pz(Vector3.new(0.5, 0.5, 0.5), CFrame.new(0, 4.4, 0), CRE, Enum.PartType.Ball, Enum.Material.Neon)
-	pz(Vector3.new(1.1, 1.1, 1.1), CFrame.new(0, 1.1, -0.9), PLOMO, Enum.PartType.Ball, Enum.Material.Glass)
+	-- la misma cabina del satélite: ventana redonda, aro y alitas
+	pz(Vector3.new(0.3, 1.8, 1.8), CFrame.new(0, 1.1, -1.25) * CFrame.Angles(0, math.pi / 2, 0), TINTA, CIL)
+	pz(Vector3.new(0.35, 1.3, 1.3), CFrame.new(0, 1.1, -1.3) * CFrame.Angles(0, math.pi / 2, 0), Color3.fromRGB(180, 220, 255), CIL, Enum.Material.Neon)
+	for i = 0, 11 do
+		local a = i / 12 * math.pi * 2
+		pz(Vector3.new(0.3, 0.3, 1.1), CFrame.new(math.cos(a) * 2, -0.9, math.sin(a) * 2) * CFrame.Angles(0, -a, 0), i % 2 == 0 and CRE or TINTA)
+	end
+	for _, x in ipairs({ -1, 1 }) do
+		pz(Vector3.new(2, 0.15, 1.6), CFrame.new(x * 3, -0.9, 0), TINTA)
+		pz(Vector3.new(2, 0.2, 0.15), CFrame.new(x * 3, -0.9, 0), CRE)
+	end
 	for i = 0, 3 do
 		local g = CFrame.Angles(0, i * math.pi / 2, 0)
 		pz(Vector3.new(0.2, 1.8, 1.1), g * CFrame.new(0, -2.1, 1.75), PLOMO)
@@ -3816,10 +3961,11 @@ local function ponerPiloto(si)
 	local sat = api.extra.vivos()
 	if not cuarto or not sat or not cuerpo or ocupado or aterrizando then return end
 	if si == piloto then return end
+	levantar()
 	piloto, mirando, vuelo, dedoCam = si, false, 0, nil
 	bVer.Text = "Ver abajo"
 	bPiloto.Text = si and "A la cabina" or "Modo piloto"
-	for _, b in ipairs({ bVer, bSaltar, bAmpliar, bAvanzar, bGirar, bCohete }) do b.Visible = not si end
+	for _, b in ipairs({ bVer, bAmpliar, bCohete }) do b.Visible = not si end
 	bArriba.Visible, bAbajo.Visible = si, si
 	apagarGamma()
 	bGamma.Visible = si
@@ -3837,7 +3983,6 @@ local function ponerPiloto(si)
 	else
 		posarSatelite()
 		ocultarCuarto(false)
-		tapar(sat, sat:GetPivot().Position)
 		local camara = workspace.CurrentCamera
 		camara.CameraType, camara.FieldOfView, camara.CameraSubject = Enum.CameraType.Custom, 70, humano
 		mensaje.Text = "Toca las teclas, la pantalla o el botón rojo"
@@ -3911,7 +4056,6 @@ local function entrar()
 	cuarto = Instance.new("Folder")
 	cuarto.Name, cuarto.Parent = "Repeticion", workspace
 	construir(centro)
-	tapar(sat, centro)
 	joy.base.Parent = panel
 	cuerpo = copiar(char)
 	for _, x in ipairs(cuerpo:GetDescendants()) do
@@ -3947,8 +4091,8 @@ local function entrar()
 		if piloto then volar(satelite, dt) end
 		local mando = piloto and Vector3.zero or joy.leer()
 		local _, giro = camara.CFrame:ToEulerAnglesYXZ()
+		if sentado then mando = Vector3.zero end
 		humano:Move(CFrame.Angles(0, giro, 0):VectorToWorldSpace(mando), false)
-		if salto then salto, humano.Jump = false, true end
 		if caminar then
 			local anda = mando.Magnitude > 0.1
 			if anda and not caminar.IsPlaying then caminar:Play() elseif not anda and caminar.IsPlaying then caminar:Stop() end
@@ -4000,11 +4144,9 @@ bGamma.Activated:Connect(function()
 	mensaje.Text = "Rayo gamma activado"
 end)
 bPiloto.Activated:Connect(function() ponerPiloto(not piloto) end)
-bAvanzar.Activated:Connect(function() mover(30, 0) end)
-bGirar.Activated:Connect(function() mover(0, math.rad(45)) end)
 bCohete.Activated:Connect(function() aterrizar() end)
 bJoyC.Activated:Connect(function() bJoyC.Text = joy.alternar() and "Joy: PROPIO" or "Joy: AUTO" end)
-bSaltar.Activated:Connect(function() salto = true end)
+bLevantar.Activated:Connect(function() levantar() end)
 bAmpliar.Activated:Connect(function()
 	if grande.Visible then cerrarGrande() return end
 	bAmpliar.Text = "Cerrar"
