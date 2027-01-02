@@ -1,4 +1,4 @@
--- CÁMARA DE CINE · PARTE 1 COMPLETA (LocalScript en StarterPlayerScripts)
+-- CÁMARA DE CINE · PARTE 1A (LocalScript en StarterPlayerScripts)
 local Players = game:GetService("Players")
 local Lighting = game:GetService("Lighting")
 local RunService = game:GetService("RunService")
@@ -187,6 +187,7 @@ mantener(-80, -105, "▼", function(v) bajar = v end)
 mantener(-145, -170, "Zoom +", function(v) zoomDir = v end)
 mantener(-145, -105, "Zoom −", function(v) zoomDir = -v end)
 
+-- Joystick estilo Roblox (paleta café/crema)
 local joyBase = Instance.new("Frame")
 joyBase.Size = UDim2.fromOffset(116, 116)
 joyBase.Position = UDim2.new(0, 32, 1, -156)
@@ -241,7 +242,6 @@ end)
 bJoy.TextSize = 11
 bAimHud = boton(mandos, UDim2.new(1, -145, 1, -206), UDim2.fromOffset(120, 30), "AIM: OFF")
 bAimHud.TextSize = 11
-
 ---------------- CÁMARA ANTIGUA ----------------
 local modelo, piezas = nil, {}
 local function crearModelo()
@@ -269,10 +269,11 @@ local function crearModelo()
 	end
 	modelo.Parent = workspace
 end
+
 ---------------- ENCENDER Y APAGAR ----------------
 local posicion, yaw, pitch, zoom = Vector3.zero, 0, 0, 70
 local tercera, aim, fijado = true, false, nil
-local raiz, anclado, fovAntes, tipoAntes
+local raiz, humano, anclado, fovAntes, tipoAntes
 local sepia = Instance.new("ColorCorrectionEffect")
 sepia.TintColor, sepia.Saturation, sepia.Contrast = Color3.fromRGB(250, 244, 230), -1, 0.25
 sepia.Enabled, sepia.Parent = false, Lighting
@@ -281,15 +282,14 @@ local miradas = {}
 
 local function sincronizarAim()
 	local txt = aim and "AIM: ON" or "AIM: OFF"
-	if bAimTab then
-		bAimTab.Text = txt
-		marcar(bAimTab, aim)
-	end
-	if bAimHud then
-		bAimHud.Text = txt
-		marcar(bAimHud, aim)
-	end
+	if bAimTab then bAimTab.Text, marcar(bAimTab, aim) end
+	if bAimHud then bAimHud.Text, marcar(bAimHud, aim) end
 end
+bAimHud.Activated:Connect(function()
+	aim, fijado = not aim, nil
+	if aim then encender() end
+	sincronizarAim()
+end)
 
 local function apuntado()
 	local cam = workspace.CurrentCamera
@@ -308,7 +308,7 @@ local function apagar()
 	if not Cine.activa then return end
 	Cine.activa = false
 	RunService:UnbindFromRenderStep("CineCam")
-	if modelo then modelo:Destroy() modelo = nil end
+	modelo:Destroy()
 	if raiz and raiz.Parent then raiz.Anchored = anclado end
 	local cam = workspace.CurrentCamera
 	cam.CameraType, cam.FieldOfView = tipoAntes, fovAntes
@@ -326,6 +326,7 @@ local function encender()
 	raiz = char and char:FindFirstChild("HumanoidRootPart")
 	if not raiz or Cine.activa then return end
 	Cine.activa = true
+	humano = char:FindFirstChildOfClass("Humanoid")
 	anclado = raiz.Anchored
 	raiz.Anchored = true
 	local cam = workspace.CurrentCamera
@@ -349,7 +350,7 @@ local function encender()
 		if modoJoy == "AUTO" and not joyActivo then
 			local hayToqueIzq = false
 			for t, v in pairs(miradas) do
-				if v == "izqAuto" and typeof(t) == "Instance"
+				if v == "izqAuto" and typeof(t) == "InputObject"
 					and t.UserInputType == Enum.UserInputType.Touch
 					and t.Position.X <= cam.ViewportSize.X * 0.4 then
 					hayToqueIzq = true
@@ -399,11 +400,6 @@ local function encender()
 		rec.Visible = os.clock() % 1 < 0.6
 	end)
 end
-bAimHud.Activated:Connect(function()
-	aim, fijado = not aim, nil
-	if aim then encender() end
-	sincronizarAim()
-end)
 Cine.encender, Cine.apagar = encender, apagar
 function Cine.camara() return piezas[1] and Cine.activa and piezas[1].p.CFrame or workspace.CurrentCamera.CFrame end
 
@@ -565,422 +561,6 @@ local function soltar(i)
 	if i == arrastre or i.UserInputType == Enum.UserInputType.MouseButton1 then arrastre = nil end
 end
 UIS.InputEnded:Connect(soltar)
+UIS.InputCancel:Connect(soltar)
 jugador.CharacterAdded:Connect(apagar)
 abrirPestana("Cámara")
----------------- PARTE 2: MONITORES (pegar debajo de la PARTE 1) ----------------
-;(function()
-local StarterGui = game:GetService("StarterGui")
-local FIJAS, TOTAL, RADIO, PIEZAS, PASO = 9, 10, 150, 350, 1 / 15
-local gui, nuevo, boton, marcar = Cine.gui, Cine.nuevo, Cine.boton, Cine.marcar
-local NEGRO, CREMA = Cine.colores.negro, Cine.colores.crema
-local camaras, pantallas = {}, {}
-local viendo, grabando, carpeta, siguienteId = nil, nil, nil, 0
-Cine.camaras, Cine.fotos, Cine.videos = camaras, Cine.fotos or {}, Cine.videos or {}
-
-local pagina = Cine.pestana("Monitores")
-local fondo = pagina.Parent
-
-local function copiar(x)
-	local cambiados = {}
-	local todo = x:GetDescendants()
-	table.insert(todo, x)
-	for _, d in ipairs(todo) do
-		if not d.Archivable then d.Archivable = true table.insert(cambiados, d) end
-	end
-	local c = x:Clone()
-	for _, d in ipairs(cambiados) do d.Archivable = false end
-	return c
-end
-
-local function gente()
-	local t = Cine.personas()
-	if jugador.Character then table.insert(t, jugador.Character) end
-	return t
-end
-
--- copia de un personaje, con cada parte marcada para moverla igual que el original
-local function copiarActor(m)
-	for _, x in ipairs(m:GetDescendants()) do
-		if x:IsA("BasePart") and not x:GetAttribute("cgid") then
-			siguienteId += 1
-			x:SetAttribute("cgid", siguienteId)
-		end
-	end
-	local c = copiar(m)
-	local partes = {}
-	for _, x in ipairs(c:GetDescendants()) do
-		if x:IsA("BasePart") then
-			x.Anchored, x.CanCollide, x.CanQuery = true, false, false
-			local id = x:GetAttribute("cgid")
-			if id then partes[id] = x end
-		elseif x:IsA("LuaSourceContainer") or x:IsA("Sound") or x:IsA("JointInstance") or x:IsA("WeldConstraint") then
-			x:Destroy()
-		elseif x:IsA("Humanoid") then
-			x.RequiresNeck, x.BreakJointsOnDeath, x.EvaluateStateMachine = false, false, false
-			x.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
-		end
-	end
-	return c, partes
-end
-
----------------- CÁMARAS EN EL MAPA ----------------
-local function modeloCamara()
-	if not carpeta or not carpeta.Parent then
-		carpeta = Instance.new("Folder")
-		carpeta.Name, carpeta.Parent = "CamarasCine", workspace
-	end
-	local m = Instance.new("Model")
-	m.Name = "CamaraCine"
-	local function pz(tam, off, color, cilindro)
-		local p = Instance.new("Part")
-		if cilindro then p.Shape = Enum.PartType.Cylinder end
-		p.Size, p.CFrame, p.Color, p.Material = tam, off, color, Enum.Material.SmoothPlastic
-		p.Anchored, p.CanCollide, p.CanTouch, p.CanQuery, p.CastShadow = true, false, false, false, false
-		p.Parent = m
-		return p
-	end
-	local giro = CFrame.Angles(0, math.rad(90), 0)
-	m.PrimaryPart = pz(Vector3.new(0.9, 1.2, 1.8), CFrame.new(), Cine.colores.boton)
-	pz(Vector3.new(0.8, 0.6, 0.6), CFrame.new(0, 0, -1.25) * giro, CREMA, true)
-	for _, z in ipairs({ -0.6, 0.7 }) do pz(Vector3.new(0.3, 1.2, 1.2), CFrame.new(0, 1.2, z), Cine.colores.borde, true) end
-	m.Parent = carpeta
-	return m
-end
-
-local function ojo(c) return c.cf * CFrame.new(0, 0, -2.3) end
-
-local function crear(n, cf)
-	local c = { cf = cf, modelo = modeloCamara(), actores = {} }
-	c.modelo:PivotTo(cf)
-	local p = pantallas[n]
-	c.mundo = Instance.new("WorldModel", p.vista)
-	p.lente.CFrame = ojo(c)
-	p.vista.Visible, p.nombre.Text = true, n == TOTAL and "● CAM 10 (objetivo)" or "● CAM " .. n
-	camaras[n] = c
-end
-
-local bDejar
-local function contar()
-	local n = 0
-	for i = 1, FIJAS do if camaras[i] then n += 1 end end
-	bDejar.Text = "Dejar cámara " .. n .. "/9"
-end
-
-local function quitar(n)
-	local c = camaras[n]
-	if not c then return end
-	c.modelo:Destroy()
-	c.mundo:Destroy()
-	camaras[n] = nil
-	pantallas[n].vista.Visible = false
-	pantallas[n].nombre.Text = n == TOTAL and "CAM 10: marca un objetivo" or "CAM " .. n .. " vacía"
-	contar()
-end
-
----------------- MINIATURAS ----------------
-local function copiarMapa(c)
-	c.copiado = c.cf.Position
-	c.mundo:ClearAllChildren()
-	c.actores = {}
-	local fuera = gente()
-	if carpeta then table.insert(fuera, carpeta) end
-	local params = OverlapParams.new()
-	params.FilterType, params.FilterDescendantsInstances = Enum.RaycastFilterType.Exclude, fuera
-	local centro = c.cf.Position
-	local lista = workspace:GetPartBoundsInRadius(centro, RADIO, params)
-	local peso = {}
-	for _, p in ipairs(lista) do peso[p] = (p.Position - centro).Magnitude - p.Size.Magnitude / 2 end
-	table.sort(lista, function(a, b) return peso[a] < peso[b] end)
-	local total = 0
-	for _, p in ipairs(lista) do
-		if total >= PIEZAS then break end
-		if p.Transparency < 1 and not p:IsA("Terrain") then
-			local k = copiar(p)
-			if k then
-				for _, h in ipairs(k:GetChildren()) do
-					if not (h:IsA("DataModelMesh") or h:IsA("Decal") or h:IsA("SurfaceAppearance")) then h:Destroy() end
-				end
-				k.Anchored, k.Parent = true, c.mundo
-				total += 1
-			end
-		end
-	end
-end
-
-local function actualizarGente(c, lista)
-	local vistos = {}
-	for _, m in ipairs(lista) do
-		if (Cine.centroDe(m) - c.cf.Position).Magnitude < RADIO then
-			local a = c.actores[m]
-			if not a then
-				local modelo, partes = copiarActor(m)
-				modelo.Parent = c.mundo
-				a = { modelo = modelo, partes = partes }
-				c.actores[m] = a
-			end
-			for _, x in ipairs(m:GetDescendants()) do
-				local id = x:IsA("BasePart") and x:GetAttribute("cgid")
-				if id and a.partes[id] then a.partes[id].CFrame = x.CFrame end
-			end
-			vistos[m] = true
-		end
-	end
-	for m, a in pairs(c.actores) do
-		if not vistos[m] then a.modelo:Destroy() c.actores[m] = nil end
-	end
-end
-
----------------- PESTAÑA ----------------
-Cine.seccion(pagina, "Cámaras (máximo 9, la 10 filma al objetivo)")
-local fila = Cine.fila(pagina, {
-	{ "Dejar cámara 0/9", function()
-		local libre
-		for n = 1, FIJAS do if not camaras[n] then libre = n break end end
-		local char = jugador.Character
-		local cabeza = char and char:FindFirstChild("Head")
-		if not libre or not cabeza then return end
-		crear(libre, Cine.activa and Cine.camara() or cabeza.CFrame * CFrame.new(0, 0.5, -3))
-		contar()
-	end },
-	{ "Quitar todas", function() for n = 1, FIJAS do quitar(n) end end },
-})
-bDejar = fila[1]
-
-local rejilla = nuevo("Frame", pagina, UDim2.new(), UDim2.new(1, -10, 0, 600))
-rejilla.BackgroundTransparency, rejilla.LayoutOrder = 1, 1000
-local cuadricula = Instance.new("UIGridLayout", rejilla)
-cuadricula.CellPadding, cuadricula.SortOrder = UDim2.fromOffset(6, 6), Enum.SortOrder.LayoutOrder
-local function medir()
-	local w = math.floor((rejilla.AbsoluteSize.X - 6) / 2)
-	if w < 10 then return end
-	local h = math.floor(w * 9 / 16)
-	cuadricula.CellSize = UDim2.fromOffset(w, h)
-	rejilla.Size = UDim2.new(1, -10, 0, 5 * (h + 6))
-end
-rejilla:GetPropertyChangedSignal("AbsoluteSize"):Connect(medir)
-
----------------- VER EN GRANDE (calidad real del juego) ----------------
-local visor = nuevo("Frame", gui, UDim2.new(), UDim2.fromScale(1, 1))
-visor.BackgroundTransparency, visor.Visible, visor.ZIndex = 1, false, 40
-local bVolver = boton(visor, UDim2.new(1, -112, 0, 56), UDim2.fromOffset(100, 40), "✕ Volver")
-local bQuitar = boton(visor, UDim2.fromOffset(12, 56), UDim2.fromOffset(100, 40), "Quitar")
-local bVisual = boton(visor, UDim2.new(0, 12, 1, -60), UDim2.fromOffset(120, 44), "👁 Visual")
-local bEfecto = boton(visor, UDim2.new(0, 140, 1, -60), UDim2.fromOffset(170, 44), "Efecto: Normal")
-local bFoto = boton(visor, UDim2.new(1, -236, 1, -60), UDim2.fromOffset(100, 44), "📷 Foto")
-local bGrabar = boton(visor, UDim2.new(1, -128, 1, -60), UDim2.fromOffset(116, 44), "● Grabar")
-local tocar = nuevo("TextButton", visor, UDim2.new(), UDim2.fromScale(1, 1), "")
-tocar.BackgroundTransparency, tocar.Visible = 1, false
-local controlesVisor = { bVolver, bQuitar, bVisual, bEfecto, bFoto, bGrabar }
-
-local EFECTOS = {
-	{ "Normal", Color3.new(1, 1, 1), 0, 0, 0 },
-	{ "Cine 1928", Color3.fromRGB(250, 244, 230), -1, 0.35, 0 },
-	{ "Sepia", Color3.fromRGB(255, 232, 195), -0.6, 0.15, 0 },
-	{ "Noche", Color3.fromRGB(120, 150, 255), -0.3, 0.2, -0.15 },
-	{ "Terror", Color3.fromRGB(255, 130, 130), -0.5, 0.4, -0.12 },
-	{ "VHS", Color3.fromRGB(210, 255, 230), 0.4, -0.15, 0.05 },
-}
-local efecto = Instance.new("ColorCorrectionEffect")
-efecto.Enabled, efecto.Parent = false, Lighting
-local iEfecto = 1
-
-local ocultos = nil
-local function limpiar(si) -- Visual: fuera todos los botones, del juego y de Roblox
-	if si == (ocultos ~= nil) then return end
-	if si then
-		ocultos = { guis = {}, core = {} }
-		for _, g in ipairs(jugador.PlayerGui:GetChildren()) do
-			if g:IsA("ScreenGui") and g ~= gui and g.Enabled then g.Enabled = false table.insert(ocultos.guis, g) end
-		end
-		for _, t in ipairs(Enum.CoreGuiType:GetEnumItems()) do
-			if t ~= Enum.CoreGuiType.All then
-				pcall(function()
-					ocultos.core[t] = StarterGui:GetCoreGuiEnabled(t)
-					StarterGui:SetCoreGuiEnabled(t, false)
-				end)
-			end
-		end
-		pcall(function() StarterGui:SetCore("TopbarEnabled", false) end)
-	else
-		for _, g in ipairs(ocultos.guis) do g.Enabled = true end
-		for t, v in pairs(ocultos.core) do pcall(function() StarterGui:SetCoreGuiEnabled(t, v) end) end
-		pcall(function() StarterGui:SetCore("TopbarEnabled", true) end)
-		ocultos = nil
-	end
-	for _, b in ipairs(controlesVisor) do b.Visible = not si end
-	tocar.Visible = si
-end
-
----------------- FOTO Y VIDEO (se guardan para el Almacén) ----------------
-local function cuadro(toma, cf)
-	local f = { cf = cf, partes = {} }
-	for _, m in ipairs(toma.gente) do
-		if m.Parent and (Cine.centroDe(m) - cf.Position).Magnitude < 250 then
-			if not toma.actores[m] then toma.actores[m] = copiarActor(m) end
-			for _, x in ipairs(m:GetDescendants()) do
-				local id = x:IsA("BasePart") and x:GetAttribute("cgid")
-				if id then f.partes[id] = x.CFrame end
-			end
-		end
-	end
-	table.insert(toma.cuadros, f)
-end
-
-local function pararGrabacion()
-	if not grabando then return end
-	if #grabando.cuadros > 1 then
-		table.insert(Cine.videos, grabando)
-		if #Cine.videos > 5 then table.remove(Cine.videos, 1) end
-	end
-	grabando = nil
-	bGrabar.Text = "● Grabar"
-end
-
-bFoto.Activated:Connect(function()
-	local c = viendo and camaras[viendo]
-	if not c then return end
-	local toma = { camara = viendo, gente = gente(), actores = {}, cuadros = {} }
-	cuadro(toma, ojo(c))
-	table.insert(Cine.fotos, toma)
-	if #Cine.fotos > 30 then table.remove(Cine.fotos, 1) end
-	bFoto.Text = "✔ " .. #Cine.fotos
-	task.delay(1, function() bFoto.Text = "📷 Foto" end)
-end)
-bGrabar.Activated:Connect(function()
-	if grabando then pararGrabacion()
-	elseif viendo then grabando = { camara = viendo, gente = gente(), actores = {}, cuadros = {}, reloj = PASO } end
-end)
-
-local function cerrar()
-	if not viendo then return end
-	pararGrabacion()
-	limpiar(false)
-	viendo = nil
-	RunService:UnbindFromRenderStep("CineMonitor")
-	local cam = workspace.CurrentCamera
-	cam.CameraType, cam.FieldOfView = Enum.CameraType.Custom, 70
-	visor.Visible, efecto.Enabled = false, false
-	for _, g in ipairs(gui:GetChildren()) do
-		if g:GetAttribute("antes") ~= nil then
-			g.Visible = g:GetAttribute("antes")
-			g:SetAttribute("antes", nil)
-		end
-	end
-	fondo.Visible = true
-end
-
-local function ver(n)
-	if not camaras[n] or viendo then return end
-	Cine.apagar()
-	viendo = n
-	for _, g in ipairs(gui:GetChildren()) do
-		if g:IsA("GuiObject") and g ~= visor then
-			g:SetAttribute("antes", g.Visible)
-			g.Visible = false
-		end
-	end
-	visor.Visible, efecto.Enabled, bQuitar.Visible = true, true, n <= FIJAS
-	RunService:BindToRenderStep("CineMonitor", Enum.RenderPriority.Camera.Value + 2, function()
-		local c = camaras[viendo]
-		if not c then cerrar() return end
-		local cam = workspace.CurrentCamera
-		cam.CameraType, cam.CFrame, cam.FieldOfView = Enum.CameraType.Scriptable, ojo(c), 70
-	end)
-end
-
-bVolver.Activated:Connect(cerrar)
-bQuitar.Activated:Connect(function()
-	local n = viendo
-	cerrar()
-	if n then quitar(n) end
-end)
-bVisual.Activated:Connect(function() limpiar(true) end)
-tocar.Activated:Connect(function() limpiar(false) end)
-bEfecto.Activated:Connect(function()
-	iEfecto = iEfecto % #EFECTOS + 1
-	local e = EFECTOS[iEfecto]
-	efecto.TintColor, efecto.Saturation, efecto.Contrast, efecto.Brightness = e[2], e[3], e[4], e[5]
-	bEfecto.Text = "Efecto: " .. e[1]
-end)
-
-for n = 1, TOTAL do
-	local m = nuevo("TextButton", rejilla, UDim2.new(), UDim2.new(), "")
-	m.BackgroundColor3, m.LayoutOrder = Cine.colores.boton, n
-	local vista = nuevo("ViewportFrame", m, UDim2.new(), UDim2.fromScale(1, 1))
-	vista.BackgroundColor3, vista.Visible = Color3.fromRGB(135, 190, 240), false
-	vista.Ambient, vista.LightColor = Color3.fromRGB(160, 160, 165), Color3.fromRGB(255, 245, 230)
-	vista.LightDirection = Vector3.new(-0.5, -1, -0.3)
-	local lente = Instance.new("Camera", vista)
-	vista.CurrentCamera = lente
-	local nombre = nuevo("TextLabel", m, UDim2.new(), UDim2.new(0.8, 0, 0, 18),
-		n == TOTAL and "CAM 10: marca un objetivo" or "CAM " .. n .. " vacía")
-	nombre.BackgroundTransparency, nombre.TextSize = 0.4, 11
-	pantallas[n] = { marco = m, vista = vista, lente = lente, nombre = nombre }
-	m.Activated:Connect(function() ver(n) end)
-end
-
----------------- BUCLE: solo trabaja lo que se ve ----------------
-local reloj, centro10 = 0, nil
-table.insert(Cine.alCuadro, function(dt)
-	local verMenu = fondo.Visible and pagina.Visible
-	local m = Cine.objetivo
-	if not m or not m:IsDescendantOf(workspace) then
-		quitar(TOTAL)
-		centro10 = nil
-	elseif verMenu or viendo == TOTAL or not camaras[TOTAL] then -- la 10 sigue al objetivo
-		local meta = Cine.centroDe(m) + Vector3.new(0, 1, 0)
-		local f = m:GetPivot().LookVector * Vector3.new(1, 0, 1)
-		f = f.Magnitude > 0.1 and f.Unit or Vector3.zAxis
-		local salto = not centro10 or (meta - centro10).Magnitude > 40
-		centro10 = salto and meta or centro10:Lerp(meta, 1 - math.exp(-7 * dt))
-		local deseada = centro10 - f * 10 + Vector3.new(0, 3.5, 0)
-		local params = RaycastParams.new()
-		params.FilterType, params.FilterDescendantsInstances = Enum.RaycastFilterType.Exclude, { m, jugador.Character, carpeta }
-		params.RespectCanCollide = true
-		local golpe = workspace:Raycast(centro10, deseada - centro10, params)
-		if golpe then deseada = golpe.Position + (centro10 - deseada).Unit * 0.6 end
-		if not camaras[TOTAL] then crear(TOTAL, CFrame.lookAt(deseada, centro10)) end
-		local c = camaras[TOTAL]
-		local pos = salto and deseada or c.cf.Position:Lerp(deseada, 1 - math.exp(-4 * dt))
-		c.cf = CFrame.lookAt(pos, centro10)
-		c.modelo:PivotTo(c.cf)
-		pantallas[TOTAL].lente.CFrame = ojo(c)
-	end
-
-	if grabando then
-		grabando.reloj += dt
-		local c = camaras[grabando.camara]
-		if not c or #grabando.cuadros * PASO >= 60 then
-			pararGrabacion()
-		elseif grabando.reloj >= PASO then
-			grabando.reloj = 0
-			cuadro(grabando, ojo(c))
-			bGrabar.Text = string.format("■ Parar %.0f", #grabando.cuadros * PASO)
-		end
-	end
-
-	if not verMenu then return end
-	reloj += dt
-	if reloj < 0.12 then return end
-	reloj = 0
-	medir()
-	local arriba, abajo = pagina.AbsolutePosition.Y, pagina.AbsolutePosition.Y + pagina.AbsoluteSize.Y
-	local lista, copio = gente(), false
-	for n, c in pairs(camaras) do
-		local p = pantallas[n]
-		local y = p.marco.AbsolutePosition.Y
-		local seVe = y < abajo and y + p.marco.AbsoluteSize.Y > arriba
-		p.vista.Visible = seVe
-		if seVe then
-			if (not c.copiado or (c.copiado - c.cf.Position).Magnitude > 60) and not copio then
-				copio = true -- un mapa por vuelta, sin tirones
-				copiarMapa(c)
-			end
-			actualizarGente(c, lista)
-		end
-	end
-end)
-jugador.CharacterAdded:Connect(cerrar)
-end)()
----------------- FIN PARTE 2 · pega la siguiente parte debajo ----------------
-
