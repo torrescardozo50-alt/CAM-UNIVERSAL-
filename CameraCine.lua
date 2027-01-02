@@ -709,7 +709,8 @@ local function crear(n, cf)
 	camaras[n] = c
 end
 
-local bDejar
+local bDejar, bFotoTab, bGrabarTab, hacerFoto, alternarGrabar
+local ultima = nil
 local function contar()
 	local n = 0
 	for i = 1, FIJAS do if camaras[i] then n += 1 end end
@@ -783,7 +784,14 @@ end
 ---------------- PESTAÑA ----------------
 Cine.seccion(pagina, "Cámaras (máximo 9, la 10 filma al objetivo)")
 local fila = Cine.fila(pagina, {
-	{ "Dejar cámara 0/9", function()
+	{ "Quitar todas", function() for n = 1, FIJAS do quitar(n) end end },
+	{ "📷 Foto", function() hacerFoto() end },
+	{ "● Grabar", function() alternarGrabar() end },
+})
+bFotoTab, bGrabarTab = fila[2], fila[3]
+bDejar = boton(Cine.mandos, UDim2.new(1, -145, 1, -278), UDim2.fromOffset(120, 30), "Dejar cámara 0/9")
+bDejar.TextSize = 11
+bDejar.Activated:Connect(function()
 		local libre
 		for n = 1, FIJAS do if not camaras[n] then libre = n break end end
 		local char = jugador.Character
@@ -791,10 +799,13 @@ local fila = Cine.fila(pagina, {
 		if not libre or not cabeza then return end
 		crear(libre, Cine.activa and Cine.camara() or cabeza.CFrame * CFrame.new(0, 0.5, -3))
 		contar()
-	end },
-	{ "Quitar todas", function() for n = 1, FIJAS do quitar(n) end end },
-})
-bDejar = fila[1]
+	end)
+for _, b in ipairs(fila) do b.TextSize = 13 end
+local function elegida()
+	if viendo then return viendo end
+	if ultima and camaras[ultima] then return ultima end
+	for n = 1, TOTAL do if camaras[n] then return n end end
+end
 
 local rejilla = nuevo("Frame", pagina, UDim2.new(), UDim2.new(1, -10, 0, 600))
 rejilla.BackgroundTransparency, rejilla.LayoutOrder = 1, 1000
@@ -860,6 +871,7 @@ local function limpiar(si) -- Visual: fuera todos los botones, del juego y de Ro
 	for _, b in ipairs(controlesVisor) do b.Visible = not si end
 	tocar.Visible = si
 end
+
 ---------------- FOTO Y VIDEO (se guardan para el Almacén) ----------------
 local function cuadro(toma, cf)
 	local f = { cf = cf, partes = {} }
@@ -882,23 +894,27 @@ local function pararGrabacion()
 		if #Cine.videos > 5 then table.remove(Cine.videos, 1) end
 	end
 	grabando = nil
-	bGrabar.Text = "● Grabar"
+	bGrabar.Text, bGrabarTab.Text = "● Grabar", "● Grabar"
 end
 
-bFoto.Activated:Connect(function()
-	local c = viendo and camaras[viendo]
+hacerFoto = function()
+	local n = elegida()
+	local c = n and camaras[n]
 	if not c then return end
-	local toma = { camara = viendo, gente = gente(), actores = {}, cuadros = {} }
+	local toma = { camara = n, gente = gente(), actores = {}, cuadros = {} }
 	cuadro(toma, ojo(c))
 	table.insert(Cine.fotos, toma)
 	if #Cine.fotos > 30 then table.remove(Cine.fotos, 1) end
-	bFoto.Text = "✔ " .. #Cine.fotos
-	task.delay(1, function() bFoto.Text = "📷 Foto" end)
-end)
-bGrabar.Activated:Connect(function()
-	if grabando then pararGrabacion()
-	elseif viendo then grabando = { camara = viendo, gente = gente(), actores = {}, cuadros = {}, reloj = PASO } end
-end)
+	bFoto.Text, bFotoTab.Text = "✔ CAM " .. n, "✔ CAM " .. n
+	task.delay(1, function() bFoto.Text, bFotoTab.Text = "📷 Foto", "📷 Foto" end)
+end
+alternarGrabar = function()
+	if grabando then pararGrabacion() return end
+	local n = elegida()
+	if n then grabando = { camara = n, gente = gente(), actores = {}, cuadros = {}, reloj = PASO } end
+end
+bFoto.Activated:Connect(hacerFoto)
+bGrabar.Activated:Connect(alternarGrabar)
 
 local function cerrar()
 	if not viendo then return end
@@ -921,7 +937,7 @@ end
 local function ver(n)
 	if not camaras[n] or viendo then return end
 	Cine.apagar()
-	viendo = n
+	viendo, ultima = n, n
 	for _, g in ipairs(gui:GetChildren()) do
 		if g:IsA("GuiObject") and g ~= visor then
 			g:SetAttribute("antes", g.Visible)
@@ -938,12 +954,12 @@ local function ver(n)
 end
 
 bVolver.Activated:Connect(cerrar)
+bVisual.Activated:Connect(function() limpiar(true) end)
 bQuitar.Activated:Connect(function()
 	local n = viendo
 	cerrar()
 	if n then quitar(n) end
 end)
-bVisual.Activated:Connect(function() limpiar(true) end)
 tocar.Activated:Connect(function() limpiar(false) end)
 bEfecto.Activated:Connect(function()
 	iEfecto = iEfecto % #EFECTOS + 1
@@ -1005,6 +1021,7 @@ table.insert(Cine.alCuadro, function(dt)
 			grabando.reloj = 0
 			cuadro(grabando, ojo(c))
 			bGrabar.Text = string.format("■ Parar %.0f", #grabando.cuadros * PASO)
+			bGrabarTab.Text = bGrabar.Text
 		end
 	end
 
@@ -1032,7 +1049,7 @@ end)
 jugador.CharacterAdded:Connect(cerrar)
 end)()
 ---------------- FIN PARTE 2 · pega la siguiente parte debajo ----------------
----------------- PARTE 3: 20 TOMAS (pegar debajo de la PARTE 2) ----------------
+---------------- PARTE 3: 20 TOMAS ----------------
 ;(function()
 local UP = Vector3.yAxis
 local pagina = Cine.pestana("Tomas")
@@ -1180,12 +1197,12 @@ UIS.InputChanged:Connect(function(i, enInterfaz)
 	offH = math.clamp(offH + i.Delta.Y * 0.03, -3, 10)
 end)
 end)()
----------------- FIN PARTE 3 · pega la siguiente parte debajo ----------------
----------------- PARTE 4: ALMACÉN EN LA NUBE (pegar debajo de la PARTE 3) ----------------
+---------------- PARTE 4: ALMACÉN (pegar debajo de la PARTE 3) ----------------
 ;(function()
 local StarterGui = game:GetService("StarterGui")
 local MAX_FOTOS, MAX_VIDEOS, PASO = 100, 30, 1 / 15
-local gui, nuevo, boton, marcar = Cine.gui, Cine.nuevo, Cine.boton, Cine.marcar
+local ESPACIO = 200 * 1024 ^ 2 -- espacio máximo del almacén: 200 MB
+local gui, nuevo, boton = Cine.gui, Cine.nuevo, Cine.boton
 local CREMA, BOTON, BORDE = Cine.colores.crema, Cine.colores.boton, Cine.colores.borde
 local fotos, videos, plantillas = {}, {}, {}
 local viendo, cambio = nil, true
@@ -1194,22 +1211,53 @@ Cine.fotos, Cine.videos = Cine.fotos or {}, Cine.videos or {}
 local pagina = Cine.pestana("Almacén")
 local fondo = pagina.Parent
 
----------------- BARRA Y NUBE ----------------
+---------------- TAMAÑOS (estimados a partir de los datos guardados) ----------------
+local pesos = setmetatable({}, { __mode = "k" })
+local function pesoModelo(p)
+	if not pesos[p] then pesos[p] = (#p:GetDescendants() + 1) * 500 end
+	return pesos[p]
+end
+local function pesoCuadros(t)
+	if not pesos[t] then
+		local b = 0
+		for _, f in ipairs(t.cuadros) do
+			b += 100
+			for _ in pairs(f.partes) do b += 80 end
+		end
+		pesos[t] = b
+	end
+	return pesos[t]
+end
+local function pesoToma(t)
+	local b = pesoCuadros(t)
+	for _, p in pairs(t.actores) do b += pesoModelo(p) end
+	return b
+end
+local function texto(b)
+	if b >= 1024 ^ 3 then return string.format("%.2f GB", b / 1024 ^ 3) end
+	if b >= 1024 ^ 2 then return string.format("%.1f MB", b / 1024 ^ 2) end
+	return string.format("%.0f KB", b / 1024)
+end
+
+---------------- BARRA Y NUBE (nube a la derecha) ----------------
 local cabecera = nuevo("Frame", pagina, UDim2.new(), UDim2.new(1, -10, 0, 44))
 cabecera.BackgroundTransparency, cabecera.LayoutOrder = 1, 0
-local nube = nuevo("TextLabel", cabecera, UDim2.fromOffset(0, 0), UDim2.fromOffset(46, 44), "☁")
+local nube = nuevo("TextLabel", cabecera, UDim2.new(1, -46, 0, 0), UDim2.fromOffset(46, 44), "☁")
 nube.BackgroundTransparency, nube.TextSize = 1, 40
-local barra = nuevo("Frame", cabecera, UDim2.fromOffset(54, 12), UDim2.new(1, -58, 0, 20))
+local barra = nuevo("Frame", cabecera, UDim2.fromOffset(2, 9), UDim2.new(1, -56, 0, 26))
 barra.BackgroundColor3 = BOTON
 Instance.new("UICorner", barra).CornerRadius = UDim.new(1, 0)
 local borde = Instance.new("UIStroke", barra)
 borde.Color, borde.Thickness = BORDE, 2
 local relleno = nuevo("Frame", barra, UDim2.new(), UDim2.fromScale(0, 1))
-relleno.BackgroundColor3 = CREMA
+relleno.BackgroundColor3 = BORDE
 Instance.new("UICorner", relleno).CornerRadius = UDim.new(1, 0)
+local cuanto = nuevo("TextLabel", barra, UDim2.new(), UDim2.fromScale(1, 1), "0 KB de 200 MB")
+cuanto.BackgroundTransparency, cuanto.ZIndex, cuanto.TextSize = 1, 3, 12
+cuanto.TextStrokeTransparency = 0
 
 local refrescar
-local bTodo = Cine.fila(pagina, { { "Borrar todo", function(b)
+Cine.fila(pagina, { { "Borrar todo", function(b)
 	if b:GetAttribute("seguro") then
 		table.clear(fotos)
 		table.clear(videos)
@@ -1223,7 +1271,7 @@ local bTodo = Cine.fila(pagina, { { "Borrar todo", function(b)
 		b.Text = "Toca otra vez para borrar"
 		task.delay(3, function() b:SetAttribute("seguro", nil) b.Text = "Borrar todo" end)
 	end
-end } })[1]
+end } })
 
 local rejilla = nuevo("Frame", pagina, UDim2.new(), UDim2.new(1, -10, 0, 0))
 rejilla.BackgroundTransparency, rejilla.LayoutOrder, rejilla.AutomaticSize = 1, 100000, Enum.AutomaticSize.Y
@@ -1376,10 +1424,19 @@ refrescar = function()
 	for _, x in ipairs(rejilla:GetChildren()) do
 		if x:IsA("GuiButton") then x:Destroy() end
 	end
-	local orden = 0
-	local function carta(texto, lista, toma)
+	local orden, total, contados = 0, 0, {}
+	local function carta(nombre, lista, toma)
 		orden += 1
-		boton(rejilla, UDim2.new(), UDim2.new(), texto, function() ver(lista, toma) end).LayoutOrder = orden
+		local b = boton(rejilla, UDim2.new(), UDim2.new(), nombre .. "\n" .. texto(pesoToma(toma)),
+			function() ver(lista, toma) end)
+		b.LayoutOrder, b.TextSize = orden, 13
+		total += pesoCuadros(toma)
+		for _, p in pairs(toma.actores) do -- un muñeco compartido se cuenta una sola vez
+			if not contados[p] then
+				contados[p] = true
+				total += pesoModelo(p)
+			end
+		end
 	end
 	for i = #videos, 1, -1 do
 		local t = videos[i]
@@ -1388,9 +1445,9 @@ refrescar = function()
 	for i = #fotos, 1, -1 do
 		carta(string.format("📷 Foto %d\nCAM %d", i, fotos[i].camara), fotos, fotos[i])
 	end
-	local usado = (#fotos + #videos) / (MAX_FOTOS + MAX_VIDEOS)
-	if #fotos >= MAX_FOTOS and #videos >= MAX_VIDEOS then usado = 1 end
-	relleno.Size = UDim2.fromScale(usado, 1)
+	cuanto.Text = texto(total) .. " de " .. texto(ESPACIO) .. " · libre " .. texto(math.max(0, ESPACIO - total))
+	local usado = math.clamp(total / ESPACIO, 0, 1)
+	relleno.Size = UDim2.fromScale(usado > 0 and math.max(usado, 0.03) or 0, 1)
 	relleno.Visible = usado > 0
 end
 
@@ -1407,6 +1464,17 @@ local function recoger(entrada, destino, maximo)
 			end
 		end
 		toma.gente = nil
+		local ocupado, vistos = pesoCuadros(toma), {}
+		local function sumar(t)
+			for _, p in pairs(t.actores) do
+				if not vistos[p] then vistos[p] = true ocupado += pesoModelo(p) end
+			end
+		end
+		sumar(toma)
+		for _, lista in ipairs({ fotos, videos }) do
+			for _, t in ipairs(lista) do ocupado += pesoCuadros(t) sumar(t) end
+		end
+		if ocupado > ESPACIO then continue end -- almacén lleno: borra algo para guardar más
 		table.insert(destino, toma)
 		if #destino > maximo then table.remove(destino, 1) end
 		cambio = true
