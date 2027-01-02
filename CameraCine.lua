@@ -11,7 +11,7 @@ end)
 
 local NEGRO, CREMA = Color3.fromRGB(9, 9, 9), Color3.fromRGB(226, 216, 190)
 local BOTON, BORDE = Color3.fromRGB(28, 27, 25), Color3.fromRGB(150, 142, 122)
-local AMARILLO = Color3.fromRGB(255, 220, 70)
+local CAFE_OSC = Color3.fromRGB(58, 46, 36)
 
 local Cine = {
 	activa = false, objetivo = nil, toma = nil, alCuadro = {},
@@ -189,23 +189,23 @@ mantener(-80, -105, "▼", function(v) bajar = v end)
 mantener(-145, -170, "Zoom +", function(v) zoomDir = v end)
 mantener(-145, -105, "Zoom −", function(v) zoomDir = -v end)
 
--- Joystick estilo Roblox + letras amarillas en el hueco superior derecho
+-- Joystick estilo Roblox (paleta café/crema) + selector pegado arriba de Zoom
 local joyBase = Instance.new("Frame")
 joyBase.Size = UDim2.fromOffset(116, 116)
-joyBase.Position = UDim2.new(1, -162, 1, -304)
-joyBase.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
-joyBase.BackgroundTransparency = 0.45
+joyBase.Position = UDim2.new(0, 32, 1, -156)
+joyBase.BackgroundColor3 = CAFE_OSC
+joyBase.BackgroundTransparency = 0.38
 joyBase.Visible = false
 joyBase.Parent = mandos
 Instance.new("UICorner", joyBase).CornerRadius = UDim.new(1, 0)
 local joyStroke = Instance.new("UIStroke", joyBase)
-joyStroke.Color, joyStroke.Transparency, joyStroke.Thickness = Color3.fromRGB(220, 220, 220), 0.65, 2
+joyStroke.Color, joyStroke.Transparency, joyStroke.Thickness = BORDE, 0.25, 1.5
 
 local joyPerilla = Instance.new("Frame")
 joyPerilla.Size = UDim2.fromOffset(46, 46)
 joyPerilla.Position = UDim2.new(0.5, -23, 0.5, -23)
-joyPerilla.BackgroundColor3 = Color3.fromRGB(235, 235, 235)
-joyPerilla.BackgroundTransparency = 0.25
+joyPerilla.BackgroundColor3 = CREMA
+joyPerilla.BackgroundTransparency = 0.18
 joyPerilla.Parent = joyBase
 Instance.new("UICorner", joyPerilla).CornerRadius = UDim.new(1, 0)
 
@@ -232,16 +232,17 @@ local function aplicarModoJoy(b)
 		joyBase.Visible = Cine.activa and joyActivo
 	end
 	if b then
-		b.Text = (modoJoy == "AUTO" and joyActivo) and "JOY: AUTO*" or ("JOY: " .. modoJoy)
-		b.TextColor3 = AMARILLO
+		local activoAuto = modoJoy == "AUTO" and joyActivo
+		b.Text = activoAuto and "JOY: AUTO*" or ("JOY: " .. modoJoy)
+		marcar(b, joyActivo)
 	end
 end
-bJoy = boton(mandos, UDim2.new(1, -162, 1, -338), UDim2.fromOffset(116, 28), "JOY: AUTO", function(b)
+bJoy = boton(mandos, UDim2.new(1, -145, 1, -206), UDim2.fromOffset(120, 30), "JOY: AUTO", function(b)
 	modoJoy = modoJoy == "AUTO" and "PROPIO" or (modoJoy == "PROPIO" and "ROBLOX" or "AUTO")
 	toqueIzqTiempo = 0
 	aplicarModoJoy(b)
 end)
-bJoy.TextSize, bJoy.TextColor3 = 11, AMARILLO
+bJoy.TextSize = 11
 ---------------- CÁMARA ANTIGUA ----------------
 local modelo, piezas = nil, {}
 local function crearModelo()
@@ -556,4 +557,3 @@ UIS.InputEnded:Connect(soltar)
 UIS.InputCancel:Connect(soltar)
 jugador.CharacterAdded:Connect(apagar)
 abrirPestana("Cámara")
-
