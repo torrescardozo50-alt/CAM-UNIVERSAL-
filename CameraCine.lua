@@ -164,6 +164,8 @@ nuevo("Frame", marco, UDim2.new(), UDim2.fromScale(1, 0.09))
 nuevo("Frame", marco, UDim2.fromScale(0, 0.91), UDim2.fromScale(1, 0.09))
 local rec = nuevo("TextLabel", marco, UDim2.fromScale(0.45, 0.11), UDim2.fromOffset(90, 22), "● REC")
 rec.BackgroundTransparency, rec.TextColor3 = 1, Color3.fromRGB(255, 60, 60)
+local datos = nuevo("TextLabel", marco, UDim2.new(0, 16, 0.11, 0), UDim2.fromOffset(260, 20), "")
+datos.BackgroundTransparency, datos.TextXAlignment = 1, Enum.TextXAlignment.Left
 local mandos = nuevo("Frame", gui, UDim2.new(), UDim2.fromScale(1, 1))
 mandos.BackgroundTransparency, mandos.Visible = 1, false
 Cine.mandos = mandos
@@ -187,6 +189,7 @@ mantener(-80, -105, "▼", function(v) bajar = v end)
 mantener(-145, -170, "Zoom +", function(v) zoomDir = v end)
 mantener(-145, -105, "Zoom −", function(v) zoomDir = -v end)
 
+-- Joystick estilo Roblox (paleta café/crema) + selector pegado arriba de Zoom
 local joyBase = Instance.new("Frame")
 joyBase.Size = UDim2.fromOffset(116, 116)
 joyBase.Position = UDim2.new(0, 32, 1, -156)
@@ -217,7 +220,7 @@ local function actualizarJoy(pos)
 	joyPerilla.Position = UDim2.new(0.5, d.X - 23, 0.5, d.Y - 23)
 	joyVec = Vector3.new(math.clamp(d.X / joyRadio, -1, 1), 0, math.clamp(d.Y / joyRadio, -1, 1))
 end
-local bJoy, bAimHud
+local bJoy
 local function aplicarModoJoy(b)
 	if modoJoy == "PROPIO" then
 		joyActivo, joyBase.Visible = true, Cine.activa
@@ -231,16 +234,15 @@ local function aplicarModoJoy(b)
 	if b then
 		local activoAuto = modoJoy == "AUTO" and joyActivo
 		b.Text = activoAuto and "JOY: AUTO*" or ("JOY: " .. modoJoy)
+		marcar(b, joyActivo)
 	end
 end
-bJoy = boton(mandos, UDim2.new(1, -145, 1, -242), UDim2.fromOffset(120, 30), "JOY: AUTO", function(b)
+bJoy = boton(mandos, UDim2.new(1, -145, 1, -206), UDim2.fromOffset(120, 30), "JOY: AUTO", function(b)
 	modoJoy = modoJoy == "AUTO" and "PROPIO" or (modoJoy == "PROPIO" and "ROBLOX" or "AUTO")
 	toqueIzqTiempo = 0
 	aplicarModoJoy(b)
 end)
 bJoy.TextSize = 11
-bAimHud = boton(mandos, UDim2.new(1, -145, 1, -206), UDim2.fromOffset(120, 30), "AIM: OFF")
-bAimHud.TextSize = 11
 ---------------- CÁMARA ANTIGUA ----------------
 local modelo, piezas = nil, {}
 local function crearModelo()
@@ -276,18 +278,8 @@ local raiz, humano, anclado, fovAntes, tipoAntes
 local sepia = Instance.new("ColorCorrectionEffect")
 sepia.TintColor, sepia.Saturation, sepia.Contrast = Color3.fromRGB(250, 244, 230), -1, 0.25
 sepia.Enabled, sepia.Parent = false, Lighting
-local bActiva, bAimTab, marca
+local bActiva, marca
 local miradas = {}
-
-local function sincronizarAim()
-	if bAimTab then bAimTab.Text, marcar(bAimTab, aim) end
-	if bAimHud then bAimHud.Text, marcar(bAimHud, aim) end
-end
-bAimHud.Activated:Connect(function()
-	aim, fijado = not aim, nil
-	if aim then encender() end
-	sincronizarAim()
-end)
 
 local function apuntado()
 	local cam = workspace.CurrentCamera
@@ -332,12 +324,11 @@ local function encender()
 	pitch, yaw = cam.CFrame:ToEulerAnglesYXZ()
 	posicion = (raiz.CFrame * CFrame.new(3, 2, -5)).Position
 	crearModelo()
-	local actualPos, actualRot, giro = posicion, CFrame.fromEulerAnglesYXZ(pitch, yaw, 0), 0
+	local actualPos, actualRot, giro, tiempo = posicion, CFrame.fromEulerAnglesYXZ(pitch, yaw, 0), 0, 0
 	mandos.Visible, marco.Visible, fondo.Visible = true, true, false
 	toqueIzqTiempo = 0
 	resetJoy(false)
 	aplicarModoJoy(bJoy)
-	sincronizarAim()
 	bActiva.Text = "Cámara: ON"
 	marcar(bActiva, true)
 	RunService:BindToRenderStep("CineCam", Enum.RenderPriority.Camera.Value + 1, function(dt)
@@ -395,6 +386,9 @@ local function encender()
 		end
 		cam.CFrame = tercera and cine * CFrame.new(0, 0, A.distancia) or cine * CFrame.new(0, 0, -2)
 		cam.FieldOfView = zoom
+		tiempo += dt
+		datos.Text = string.format("%02d:%02d  ZOOM %.1fx%s", math.floor(tiempo / 60), math.floor(tiempo % 60),
+			70 / zoom, aim and (fijado and "  AIM " .. fijado.Name or "  AIM: apunta a alguien") or "")
 		rec.Visible = os.clock() % 1 < 0.6
 	end)
 end
@@ -489,13 +483,14 @@ Cine.seccion(pagina, "Control de cámara")
 local f1 = Cine.fila(pagina, {
 	{ "Cámara: OFF", function() if Cine.activa then apagar() else encender() end end },
 	{ "Vista: 3ra", function(b) tercera = not tercera b.Text = tercera and "Vista: 3ra" or "Vista: 1ra" end },
-	{ "Aim: OFF", function()
+	{ "Aim: OFF", function(b)
 		aim, fijado = not aim, nil
 		if aim then encender() end
-		sincronizarAim()
+		b.Text = aim and "Aim: ON" or "Aim: OFF"
+		marcar(b, aim)
 	end },
 })
-bActiva, bAimTab = f1[1], f1[3]
+bActiva = f1[1]
 Cine.seccion(pagina, "Objetivo")
 bMarcar = Cine.fila(pagina, { { "Marcar objetivo", function()
 	if Cine.objetivo or marcando then marcando = false ponerObjetivo(nil)
