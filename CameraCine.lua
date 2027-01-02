@@ -377,10 +377,10 @@ RunService.Heartbeat:Connect(function(dt)
 	end
 end)
 local function cambiar(clave, b, nombre)
-	if clave ~= "noche" and not juegoPropio() then
-		b.Text = "Solo en tus juegos"
-		task.delay(2, function() b.Text = nombre end)
-		return
+		if false then
+		
+		
+		
 	end
 	modo[clave] = not modo[clave]
 	b.Text = nombre
