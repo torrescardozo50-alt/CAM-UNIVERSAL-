@@ -242,31 +242,73 @@ bJoy.TextSize = 11
 bAimHud = boton(mandos, UDim2.new(1, -145, 1, -206), UDim2.fromOffset(120, 30), "AIM: OFF")
 bAimHud.TextSize = 11
 
----------------- CÁMARA ANTIGUA ----------------
+---------------- DISEÑO DE LA CÁMARA (compartido) ----------------
+function Cine.construir(pz)
+	local M, P = Enum.Material.Metal, Enum.Material.SmoothPlastic
+	local NEG, CUERO = Color3.fromRGB(22, 21, 20), Color3.fromRGB(45, 32, 24)
+	local LATON, ACERO = Color3.fromRGB(196, 158, 82), Color3.fromRGB(165, 165, 170)
+	local MADERA, ROJO = Color3.fromRGB(105, 62, 32), Color3.fromRGB(255, 40, 40)
+	local lente = CFrame.Angles(0, math.rad(90), 0)
+	local function caja(x, y, z, cf, color, mat, trans) pz(Vector3.new(x, y, z), cf, color, mat or P, false, false, trans) end
+	local function tubo(largo, d, cf, color, mat, gira, trans) pz(Vector3.new(largo, d, d), cf, color, mat or M, true, gira, trans) end
+	-- cuerpo (la primera pieza es el centro)
+	caja(0.9, 1.2, 1.8, CFrame.new(), NEG)
+	for _, x in ipairs({ -0.47, 0.47 }) do
+		caja(0.05, 0.8, 1.45, CFrame.new(x, 0, 0), CUERO, Enum.Material.Fabric)
+		for _, y in ipairs({ -0.48, 0.48 }) do
+			caja(0.07, 0.07, 1.7, CFrame.new(x, y, 0), LATON, M)
+			for _, z in ipairs({ -0.75, 0.75 }) do tubo(0.1, 0.12, CFrame.new(x, y, z), ACERO) end
+		end
+	end
+	caja(1, 0.16, 1.9, CFrame.new(0, -0.68, 0), MADERA, Enum.Material.Wood)
+	caja(0.6, 0.18, 0.8, CFrame.new(0, -0.85, 0), NEG, M)
+	-- objetivo escalonado con anillos de latón
+	local frente = CFrame.new(0, 0, -1) * lente
+	tubo(0.22, 0.85, frente, ACERO)
+	tubo(0.5, 0.65, CFrame.new(0, 0, -1.3) * lente, NEG)
+	for _, z in ipairs({ -1.15, -1.45 }) do tubo(0.07, 0.74, CFrame.new(0, 0, z) * lente, LATON) end
+	tubo(0.25, 0.82, CFrame.new(0, 0, -1.65) * lente, NEG)
+	tubo(0.04, 0.62, CFrame.new(0, 0, -1.79) * lente, Color3.fromRGB(90, 150, 220), Enum.Material.Glass, false, 0.25)
+	-- parasol
+	for _, s in ipairs({ -1, 1 }) do
+		caja(1.1, 0.06, 0.25, CFrame.new(0, s * 0.5, -1.85), NEG)
+		caja(0.06, 0.95, 0.25, CFrame.new(s * 0.53, 0, -1.85), NEG)
+	end
+	-- bobinas con radios que giran
+	for _, z in ipairs({ -0.55, 0.75 }) do
+		local eje = CFrame.new(0, 1.35, z)
+		caja(0.2, 0.5, 0.2, CFrame.new(0, 0.75, z), ACERO, M)
+		tubo(0.24, 1.3, eje, NEG, M, true)
+		tubo(0.28, 1.12, eje, Color3.fromRGB(70, 66, 60), M, true)
+		for a = 0, 2 do
+			pz(Vector3.new(0.32, 1.05, 0.12), eje * CFrame.Angles(a * math.pi / 3, 0, 0), ACERO, M, false, true)
+		end
+		tubo(0.38, 0.28, eje, LATON, M, true)
+	end
+	-- visor lateral, manivela, asa y piloto rojo
+	tubo(1.2, 0.26, CFrame.new(-0.65, 0.3, 0.1) * lente, LATON)
+	tubo(0.25, 0.38, CFrame.new(-0.65, 0.3, 0.75) * lente, NEG, P)
+	tubo(0.3, 0.2, CFrame.new(0.6, -0.1, 0.3), ACERO)
+	caja(0.08, 0.6, 0.1, CFrame.new(0.76, -0.35, 0.3), ACERO, M)
+	tubo(0.3, 0.16, CFrame.new(0.9, -0.62, 0.3), MADERA, Enum.Material.Wood)
+	for _, z in ipairs({ -0.15, 0.4 }) do caja(0.1, 0.22, 0.1, CFrame.new(0.3, 0.68, z), LATON, M) end
+	caja(0.14, 0.12, 0.7, CFrame.new(0.3, 0.82, 0.12), CUERO)
+	pz(Vector3.new(0.18, 0.18, 0.18), CFrame.new(-0.3, 0.68, -0.8), ROJO, Enum.Material.Neon, false, false)
+end
+
+---------------- CÁMARA EN LA MANO ----------------
 local modelo, piezas = nil, {}
 local function crearModelo()
 	modelo, piezas = Instance.new("Model"), {}
 	modelo.Name = "CamaraCine"
-	local function pz(tam, off, color, cilindro, gira)
+	Cine.construir(function(tam, off, color, mat, cilindro, gira, trans)
 		local p = Instance.new("Part")
 		if cilindro then p.Shape = Enum.PartType.Cylinder end
-		p.Size, p.Color, p.Material = tam, color, Enum.Material.SmoothPlastic
+		p.Size, p.Color, p.Material, p.Transparency = tam, color, mat, trans or 0
 		p.Anchored, p.CanCollide, p.CanTouch, p.CanQuery, p.CastShadow = true, false, false, false, false
 		p.Parent = modelo
 		table.insert(piezas, { p = p, off = off, gira = gira })
-	end
-	local METAL, MADERA = Color3.fromRGB(150, 140, 120), Color3.fromRGB(90, 55, 30)
-	local lente = CFrame.Angles(0, math.rad(90), 0)
-	pz(Vector3.new(0.9, 1.2, 1.8), CFrame.new(), BOTON)
-	pz(Vector3.new(0.95, 0.2, 1.85), CFrame.new(0, -0.4, 0), MADERA)
-	pz(Vector3.new(0.8, 0.6, 0.6), CFrame.new(0, 0, -1.25) * lente, METAL, true)
-	pz(Vector3.new(0.3, 0.9, 0.9), CFrame.new(0, 0, -1.75) * lente, BOTON, true)
-	for _, z in ipairs({ -0.6, 0.7 }) do
-		local eje = CFrame.new(0, 1.25, z)
-		pz(Vector3.new(0.3, 1.3, 1.3), eje, BOTON, true, true)
-		pz(Vector3.new(0.34, 1, 0.16), eje, METAL, false, true)
-		pz(Vector3.new(0.34, 0.16, 1), eje, METAL, false, true)
-	end
+	end)
 	modelo.Parent = workspace
 end
 
@@ -638,18 +680,14 @@ local function modeloCamara()
 	end
 	local m = Instance.new("Model")
 	m.Name = "CamaraCine"
-	local function pz(tam, off, color, cilindro)
+	Cine.construir(function(tam, off, color, mat, cilindro, gira, trans)
 		local p = Instance.new("Part")
 		if cilindro then p.Shape = Enum.PartType.Cylinder end
-		p.Size, p.CFrame, p.Color, p.Material = tam, off, color, Enum.Material.SmoothPlastic
+		p.Size, p.CFrame, p.Color, p.Material, p.Transparency = tam, off, color, mat, trans or 0
 		p.Anchored, p.CanCollide, p.CanTouch, p.CanQuery, p.CastShadow = true, false, false, false, false
 		p.Parent = m
-		return p
-	end
-	local giro = CFrame.Angles(0, math.rad(90), 0)
-	m.PrimaryPart = pz(Vector3.new(0.9, 1.2, 1.8), CFrame.new(), Cine.colores.boton)
-	pz(Vector3.new(0.8, 0.6, 0.6), CFrame.new(0, 0, -1.25) * giro, CREMA, true)
-	for _, z in ipairs({ -0.6, 0.7 }) do pz(Vector3.new(0.3, 1.2, 1.2), CFrame.new(0, 1.2, z), Cine.colores.borde, true) end
+		if not m.PrimaryPart then m.PrimaryPart = p end
+	end)
 	m.Parent = carpeta
 	return m
 end
@@ -659,6 +697,11 @@ local function ojo(c) return c.cf * CFrame.new(0, 0, -2.3) end
 local function crear(n, cf)
 	local c = { cf = cf, modelo = modeloCamara(), actores = {} }
 	c.modelo:PivotTo(cf)
+	if n == TOTAL then -- la 10 es invisible
+		for _, x in ipairs(c.modelo:GetDescendants()) do
+			if x:IsA("BasePart") then x.Transparency = 1 end
+		end
+	end
 	local p = pantallas[n]
 	c.mundo = Instance.new("WorldModel", p.vista)
 	p.lente.CFrame = ojo(c)
@@ -817,7 +860,6 @@ local function limpiar(si) -- Visual: fuera todos los botones, del juego y de Ro
 	for _, b in ipairs(controlesVisor) do b.Visible = not si end
 	tocar.Visible = si
 end
-
 ---------------- FOTO Y VIDEO (se guardan para el Almacén) ----------------
 local function cuadro(toma, cf)
 	local f = { cf = cf, partes = {} }
@@ -934,7 +976,7 @@ table.insert(Cine.alCuadro, function(dt)
 	if not m or not m:IsDescendantOf(workspace) then
 		quitar(TOTAL)
 		centro10 = nil
-	elseif verMenu or viendo == TOTAL or not camaras[TOTAL] then -- la 10 sigue al objetivo
+	else -- la 10 sigue siempre al objetivo
 		local meta = Cine.centroDe(m) + Vector3.new(0, 1, 0)
 		local f = m:GetPivot().LookVector * Vector3.new(1, 0, 1)
 		f = f.Magnitude > 0.1 and f.Unit or Vector3.zAxis
@@ -1139,4 +1181,3 @@ UIS.InputChanged:Connect(function(i, enInterfaz)
 end)
 end)()
 ---------------- FIN PARTE 3 · pega la siguiente parte debajo ----------------
-
