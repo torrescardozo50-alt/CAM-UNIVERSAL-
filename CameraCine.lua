@@ -990,3 +990,153 @@ end)
 jugador.CharacterAdded:Connect(cerrar)
 end)()
 ---------------- FIN PARTE 2 · pega la siguiente parte debajo ----------------
+---------------- PARTE 3: 20 TOMAS (pegar debajo de la PARTE 2) ----------------
+;(function()
+local UP = Vector3.yAxis
+local pagina = Cine.pestana("Tomas")
+local fondo = pagina.Parent
+local actual, tiempo, centro, frente, inclinacion = 0, 0, nil, nil, 0
+local offA, offH, vel = 0, 0, 1
+local botones, estado = {}, nil
+
+local function suave(x) return x * x * (3 - 2 * x) end
+
+-- cada toma recibe: centro (c), frente (f), derecha (d), tiempo (t), cabeza (h)
+-- y devuelve: posición, a dónde mira, zoom e inclinación
+local function lado(f, d, a) return f * math.cos(a) + d * math.sin(a) end
+local TOMAS = {
+	{ "Órbita", function(c, f, d, t) return c + lado(f, d, t * 0.6) * 10 + UP * (2 + math.sin(t * 0.5) * 2), c end },
+	{ "Seguimiento", function(c, f, d, t)
+		return c - f * (9 + math.cos(t * 0.5) * 3) + d * (math.sin(t * 0.7) * 2) + UP * (3 + math.sin(t)), c end },
+	{ "Frontal", function(c, f, d, t) return c + f * (9 + math.sin(t * 0.6) * 4) + d * (math.sin(t * 0.4) * 3) + UP, c end },
+	{ "Travelling", function(c, f, d, t) return c + d * 9 + f * (math.sin(t * 0.6) * 10) + UP, c end },
+	{ "Heroico", function(c, f, d, t)
+		return c + f * 7 + d * (math.sin(t * 0.4) * 4) + UP * (-2.5 + (1 - math.cos(t * 0.6)) * 2), c + UP, 80 end },
+	{ "Cenital", function(c, f, d, t)
+		return c + UP * (14 + math.cos(t * 0.5) * 4) + lado(f, d, t * 0.4) * 3, c, 60 end },
+	{ "Grúa", function(c, f, d, t)
+		return c + lado(f, d, math.pi + t * 0.3) * 11 + UP * (1 + (1 - math.cos(t * 0.45)) * 5), c end },
+	{ "Primer plano", function(c, f, d, t, h)
+		return h + lado(f, d, math.sin(t * 0.5) * 0.9) * (6 - math.sin(t * 0.3)), h, 35 end },
+	{ "Vértigo", function(c, f, d, t)
+		local lejos = 13 + math.sin(t * 0.6) * 7
+		return c + f * lejos, c, math.deg(2 * math.atan(6 / lejos)) end },
+	{ "Holandés", function(c, f, d, t)
+		return c + lado(f, d, t * 0.35) * 8 - UP * 0.5, c, 70, math.sin(t * 0.8) * 0.35 end },
+	{ "Picada de dron", function(c, f, d, t)
+		local e = suave((t % 6) / 6)
+		return c + f * (18 - 13 * e) + d * (6 - 6 * e) + UP * (24 - 22 * e), c end },
+	{ "Espiral", function(c, f, d, t)
+		local s = t % 12
+		return c + lado(f, d, s * 0.9) * (6 + s * 0.7) + UP * (s - 1), c end },
+	{ "Sobre el hombro", function(c, f, d, t)
+		return c - f * 4.5 + d * 2 + UP * (2.2 + math.sin(t) * 0.15), c + f * 9 + UP, 65 end },
+	{ "Ras de suelo", function(c, f, d, t)
+		return c + lado(f, d, math.sin(t * 0.4) * 1.3) * 7 - UP * 2.4, c + UP * 0.8, 78 end },
+	{ "Cámara en mano", function(c, f, d, t)
+		local x, y = math.noise(t * 1.6, 0), math.noise(0, t * 1.9)
+		return c + f * 8 + d * (2 + x) + UP * (1 + y), c + d * x * 0.5 + UP * y * 0.5, 60 end },
+	{ "Giro 360", function(c, f, d, t) return c + lado(f, d, t * 2.2) * 8 + UP * 1.5, c, 75 end },
+	{ "Épico", function(c, f, d, t)
+		local e = suave((t % 12) / 12)
+		return c + lado(f, d, 0.5 + e) * (5 + 38 * e) + UP * (1 + 18 * e), c end },
+	{ "Zoom a los ojos", function(c, f, d, t, h)
+		return h + f * 7, h, 48 - 36 * suave(math.min((t % 7) / 5, 1)) end },
+	{ "Lateral", function(c, f, d, t) return c + d * 8.5 + f * (math.sin(t * 0.3) * 1.5) + UP * 0.5, c, 60 end },
+	{ "Pies a cabeza", function(c, f, d, t)
+		local y = -2.5 + 5 * suave((t % 7) / 7)
+		return c + f * 6.5 + UP * y, c + UP * y, 45 end },
+}
+
+local function detener()
+	actual, Cine.toma, centro, inclinacion = 0, nil, nil, 0
+	RunService:UnbindFromRenderStep("CineTomas")
+	for i, b in pairs(botones) do Cine.marcar(b, i == 0) end
+end
+
+local function calcular(dt)
+	local m = Cine.objetivo
+	if not m or not m:IsDescendantOf(workspace) then return nil end
+	local torso = Cine.centroDe(m)
+	local cuerpo = m:FindFirstChild("HumanoidRootPart")
+	local f = (cuerpo and cuerpo.CFrame or m:GetPivot()).LookVector * Vector3.new(1, 0, 1)
+	f = f.Magnitude > 0.1 and f.Unit or frente or Vector3.zAxis
+	local meta = torso + UP * 0.5
+	if not centro or (meta - centro).Magnitude > 40 then
+		centro, frente = meta, f
+	else -- movimiento natural: de lado responde rápido y en los saltos amortigua
+		local h = centro:Lerp(meta, 1 - math.exp(-9 * dt))
+		local v = centro.Y + (meta.Y - centro.Y) * (1 - math.exp(-5 * dt))
+		centro = Vector3.new(h.X, v, h.Z)
+		local nf = frente:Lerp(f, 1 - math.exp(-2 * dt))
+		frente = nf.Magnitude > 0.1 and nf.Unit or f
+	end
+	tiempo += dt * vel
+	local cabeza = m:FindFirstChild("Head")
+	local h = centro + UP * (cabeza and math.clamp(cabeza.Position.Y - torso.Y, 0.5, 4) or 1.5)
+	local pos, mira, fov, giro = TOMAS[actual][2](centro, frente, frente:Cross(UP), tiempo, h)
+	-- tus ajustes con el dedo: rodear y subir
+	pos = mira + CFrame.Angles(0, offA, 0):VectorToWorldSpace(pos - mira) + UP * offH
+	local params = RaycastParams.new()
+	params.FilterType, params.RespectCanCollide = Enum.RaycastFilterType.Exclude, true
+	params.FilterDescendantsInstances = { m, jugador.Character }
+	local golpe = workspace:Raycast(mira, pos - mira, params)
+	if golpe then pos = golpe.Position + (mira - pos).Unit * 0.6 end
+	inclinacion = giro or 0
+	return pos, mira, fov or 70
+end
+
+local function elegir(n)
+	if n == 0 then detener() return end
+	if not Cine.objetivo then
+		estado.Text = "Primero marca un objetivo en la pestaña Cámara"
+		return
+	end
+	Cine.encender()
+	if not Cine.activa then return end
+	actual, tiempo, centro, offA, offH = n, 0, nil, 0, 0
+	Cine.toma = calcular
+	for i, b in pairs(botones) do Cine.marcar(b, i == n) end
+	fondo.Visible = false
+	RunService:UnbindFromRenderStep("CineTomas")
+	RunService:BindToRenderStep("CineTomas", Enum.RenderPriority.Camera.Value + 3, function()
+		if not Cine.activa then detener() return end
+		if centro then -- las tomas se ven por el lente
+			local cam = workspace.CurrentCamera
+			cam.CFrame = Cine.camara() * CFrame.new(0, 0, -2) * CFrame.Angles(0, 0, inclinacion)
+		end
+	end)
+end
+
+---------------- PESTAÑA ----------------
+estado = Cine.seccion(pagina, "Marca un objetivo en Cámara y elige una toma")
+estado.Size = UDim2.new(1, -10, 0, 40)
+local control = Cine.fila(pagina, {
+	{ "Libre", function() elegir(0) end },
+	{ "Velocidad: 1x", function(b)
+		vel = vel >= 2 and 0.5 or vel + 0.5
+		b.Text = "Velocidad: " .. vel .. "x"
+	end },
+})
+botones[0] = control[1]
+Cine.marcar(control[1], true)
+for i = 1, #TOMAS, 3 do
+	local lista = {}
+	for n = i, math.min(i + 2, #TOMAS) do
+		table.insert(lista, { n .. ". " .. TOMAS[n][1], function()
+			estado.Text = "Marca un objetivo en Cámara y elige una toma"
+			elegir(n)
+		end })
+	end
+	for k, b in ipairs(Cine.fila(pagina, lista)) do botones[i + k - 1] = b end
+end
+
+UIS.InputChanged:Connect(function(i, enInterfaz)
+	if actual == 0 or enInterfaz or i.UserInputType ~= Enum.UserInputType.Touch then return end
+	if i.Position.X < workspace.CurrentCamera.ViewportSize.X * 0.4 then return end
+	offA -= i.Delta.X * 0.006
+	offH = math.clamp(offH + i.Delta.Y * 0.03, -3, 10)
+end)
+end)()
+---------------- FIN PARTE 3 · pega la siguiente parte debajo ----------------
+
