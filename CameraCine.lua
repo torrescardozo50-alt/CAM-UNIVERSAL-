@@ -1181,3 +1181,242 @@ UIS.InputChanged:Connect(function(i, enInterfaz)
 end)
 end)()
 ---------------- FIN PARTE 3 · pega la siguiente parte debajo ----------------
+---------------- PARTE 4: ALMACÉN EN LA NUBE (pegar debajo de la PARTE 3) ----------------
+;(function()
+local StarterGui = game:GetService("StarterGui")
+local MAX_FOTOS, MAX_VIDEOS, PASO = 100, 30, 1 / 15
+local gui, nuevo, boton, marcar = Cine.gui, Cine.nuevo, Cine.boton, Cine.marcar
+local CREMA, BOTON, BORDE = Cine.colores.crema, Cine.colores.boton, Cine.colores.borde
+local fotos, videos, plantillas = {}, {}, {}
+local viendo, cambio = nil, true
+Cine.fotos, Cine.videos = Cine.fotos or {}, Cine.videos or {}
+
+local pagina = Cine.pestana("Almacén")
+local fondo = pagina.Parent
+
+---------------- BARRA Y NUBE ----------------
+local cabecera = nuevo("Frame", pagina, UDim2.new(), UDim2.new(1, -10, 0, 44))
+cabecera.BackgroundTransparency, cabecera.LayoutOrder = 1, 0
+local nube = nuevo("TextLabel", cabecera, UDim2.fromOffset(0, 0), UDim2.fromOffset(46, 44), "☁")
+nube.BackgroundTransparency, nube.TextSize = 1, 40
+local barra = nuevo("Frame", cabecera, UDim2.fromOffset(54, 12), UDim2.new(1, -58, 0, 20))
+barra.BackgroundColor3 = BOTON
+Instance.new("UICorner", barra).CornerRadius = UDim.new(1, 0)
+local borde = Instance.new("UIStroke", barra)
+borde.Color, borde.Thickness = BORDE, 2
+local relleno = nuevo("Frame", barra, UDim2.new(), UDim2.fromScale(0, 1))
+relleno.BackgroundColor3 = CREMA
+Instance.new("UICorner", relleno).CornerRadius = UDim.new(1, 0)
+
+local refrescar
+local bTodo = Cine.fila(pagina, { { "Borrar todo", function(b)
+	if b:GetAttribute("seguro") then
+		table.clear(fotos)
+		table.clear(videos)
+		for _, p in pairs(plantillas) do p:Destroy() end
+		table.clear(plantillas)
+		b:SetAttribute("seguro", nil)
+		b.Text = "Borrar todo"
+		cambio = true
+	else
+		b:SetAttribute("seguro", true)
+		b.Text = "Toca otra vez para borrar"
+		task.delay(3, function() b:SetAttribute("seguro", nil) b.Text = "Borrar todo" end)
+	end
+end } })[1]
+
+local rejilla = nuevo("Frame", pagina, UDim2.new(), UDim2.new(1, -10, 0, 0))
+rejilla.BackgroundTransparency, rejilla.LayoutOrder, rejilla.AutomaticSize = 1, 100000, Enum.AutomaticSize.Y
+local celdas = Instance.new("UIGridLayout", rejilla)
+celdas.CellSize, celdas.CellPadding = UDim2.new(0.333, -6, 0, 78), UDim2.fromOffset(6, 6)
+celdas.SortOrder = Enum.SortOrder.LayoutOrder
+
+---------------- VISOR ----------------
+local visor = nuevo("Frame", gui, UDim2.new(), UDim2.fromScale(1, 1))
+visor.BackgroundTransparency, visor.Visible, visor.ZIndex = 1, false, 40
+local bVolver = boton(visor, UDim2.new(1, -112, 0, 56), UDim2.fromOffset(100, 40), "✕ Volver")
+local bBorrar = boton(visor, UDim2.fromOffset(12, 56), UDim2.fromOffset(100, 40), "Borrar")
+local bVisual = boton(visor, UDim2.new(0, 12, 1, -60), UDim2.fromOffset(130, 44), "👁 Visual")
+local bEfecto = boton(visor, UDim2.new(0, 150, 1, -60), UDim2.fromOffset(180, 44), "Efecto: Normal")
+local tocar = nuevo("TextButton", visor, UDim2.new(), UDim2.fromScale(1, 1), "")
+tocar.BackgroundTransparency, tocar.Visible = 1, false
+
+local EFECTOS = {
+	{ "Normal", Color3.new(1, 1, 1), 0, 0, 0 },
+	{ "Cine 1928", Color3.fromRGB(250, 244, 230), -1, 0.35, 0 },
+	{ "Sepia", Color3.fromRGB(255, 232, 195), -0.6, 0.15, 0 },
+	{ "Noche", Color3.fromRGB(120, 150, 255), -0.3, 0.2, -0.15 },
+	{ "Terror", Color3.fromRGB(255, 130, 130), -0.5, 0.4, -0.12 },
+	{ "VHS", Color3.fromRGB(210, 255, 230), 0.4, -0.15, 0.05 },
+}
+local efecto = Instance.new("ColorCorrectionEffect")
+efecto.Enabled, efecto.Parent = false, Lighting
+local iEfecto, ocultos = 1, nil
+
+local function limpiar(si)
+	if si == (ocultos ~= nil) then return end
+	if si then
+		ocultos = { guis = {}, core = {} }
+		for _, g in ipairs(jugador.PlayerGui:GetChildren()) do
+			if g:IsA("ScreenGui") and g ~= gui and g.Enabled then g.Enabled = false table.insert(ocultos.guis, g) end
+		end
+		for _, t in ipairs(Enum.CoreGuiType:GetEnumItems()) do
+			if t ~= Enum.CoreGuiType.All then
+				pcall(function()
+					ocultos.core[t] = StarterGui:GetCoreGuiEnabled(t)
+					StarterGui:SetCoreGuiEnabled(t, false)
+				end)
+			end
+		end
+		pcall(function() StarterGui:SetCore("TopbarEnabled", false) end)
+	else
+		for _, g in ipairs(ocultos.guis) do g.Enabled = true end
+		for t, v in pairs(ocultos.core) do pcall(function() StarterGui:SetCoreGuiEnabled(t, v) end) end
+		pcall(function() StarterGui:SetCore("TopbarEnabled", true) end)
+		ocultos = nil
+	end
+	for _, b in ipairs({ bVolver, bBorrar, bVisual, bEfecto }) do b.Visible = not si end
+	tocar.Visible = si
+end
+
+local function cerrar()
+	if not viendo then return end
+	local v = viendo
+	viendo = nil
+	RunService:UnbindFromRenderStep("CineAlmacen")
+	limpiar(false)
+	v.carpeta:Destroy()
+	for x in pairs(v.tapadas) do
+		if x.Parent then x.LocalTransparencyModifier = 0 end
+	end
+	local cam = workspace.CurrentCamera
+	cam.CameraType, cam.FieldOfView = Enum.CameraType.Custom, 70
+	visor.Visible, efecto.Enabled = false, false
+	for _, g in ipairs(gui:GetChildren()) do
+		if g:GetAttribute("antes4") ~= nil then
+			g.Visible = g:GetAttribute("antes4")
+			g:SetAttribute("antes4", nil)
+		end
+	end
+	fondo.Visible = true
+end
+
+local function ver(lista, toma)
+	if viendo then return end
+	Cine.apagar()
+	local v = { lista = lista, toma = toma, actores = {}, tapadas = {}, reales = {}, reloj = 0 }
+	for _, m in ipairs(Cine.personas()) do table.insert(v.reales, m) end
+	if jugador.Character then table.insert(v.reales, jugador.Character) end
+	v.carpeta = Instance.new("Folder")
+	v.carpeta.Name = "Repeticion"
+	for m, plantilla in pairs(toma.actores) do
+		local c, partes = plantilla:Clone(), {}
+		for _, x in ipairs(c:GetDescendants()) do
+			local id = x:IsA("BasePart") and x:GetAttribute("cgid")
+			if id then partes[x] = id end
+		end
+		v.actores[m] = { modelo = c, partes = partes }
+	end
+	v.carpeta.Parent = workspace
+	viendo = v
+	for _, g in ipairs(gui:GetChildren()) do
+		if g:IsA("GuiObject") and g ~= visor then
+			g:SetAttribute("antes4", g.Visible)
+			g.Visible = false
+		end
+	end
+	visor.Visible, efecto.Enabled = true, true
+	RunService:BindToRenderStep("CineAlmacen", Enum.RenderPriority.Last.Value, function(dt)
+		local cuadros = toma.cuadros
+		v.reloj = (v.reloj + dt) % (#cuadros * PASO)
+		local k = math.clamp(math.floor(v.reloj / PASO) + 1, 1, #cuadros)
+		local a, b = cuadros[k], cuadros[math.min(k + 1, #cuadros)]
+		local t = math.clamp(v.reloj / PASO - (k - 1), 0, 1)
+		local cam = workspace.CurrentCamera
+		cam.CameraType, cam.CFrame, cam.FieldOfView = Enum.CameraType.Scriptable, a.cf:Lerp(b.cf, t), 70
+		for _, actor in pairs(v.actores) do
+			local presente = false
+			for parte, id in pairs(actor.partes) do
+				local p = a.partes[id]
+				if p then
+					presente = true
+					parte.CFrame = p:Lerp(b.partes[id] or p, t)
+				end
+			end
+			actor.modelo.Parent = presente and v.carpeta or nil
+		end
+		for _, m in ipairs(v.reales) do -- los de ahora no salen en lo grabado
+			for _, x in ipairs(m:GetDescendants()) do
+				if x:IsA("BasePart") then x.LocalTransparencyModifier = 1 v.tapadas[x] = true end
+			end
+		end
+	end)
+end
+
+bVolver.Activated:Connect(cerrar)
+bBorrar.Activated:Connect(function()
+	if not viendo then return end
+	local i = table.find(viendo.lista, viendo.toma)
+	if i then table.remove(viendo.lista, i) end
+	cambio = true
+	cerrar()
+end)
+bVisual.Activated:Connect(function() limpiar(true) end)
+tocar.Activated:Connect(function() limpiar(false) end)
+bEfecto.Activated:Connect(function()
+	iEfecto = iEfecto % #EFECTOS + 1
+	local e = EFECTOS[iEfecto]
+	efecto.TintColor, efecto.Saturation, efecto.Contrast, efecto.Brightness = e[2], e[3], e[4], e[5]
+	bEfecto.Text = "Efecto: " .. e[1]
+end)
+
+---------------- LISTA ----------------
+refrescar = function()
+	cambio = false
+	for _, x in ipairs(rejilla:GetChildren()) do
+		if x:IsA("GuiButton") then x:Destroy() end
+	end
+	local orden = 0
+	local function carta(texto, lista, toma)
+		orden += 1
+		boton(rejilla, UDim2.new(), UDim2.new(), texto, function() ver(lista, toma) end).LayoutOrder = orden
+	end
+	for i = #videos, 1, -1 do
+		local t = videos[i]
+		carta(string.format("▶ Video %d\nCAM %d · %.0f s", i, t.camara, #t.cuadros * PASO), videos, t)
+	end
+	for i = #fotos, 1, -1 do
+		carta(string.format("📷 Foto %d\nCAM %d", i, fotos[i].camara), fotos, fotos[i])
+	end
+	local usado = (#fotos + #videos) / (MAX_FOTOS + MAX_VIDEOS)
+	if #fotos >= MAX_FOTOS and #videos >= MAX_VIDEOS then usado = 1 end
+	relleno.Size = UDim2.fromScale(usado, 1)
+	relleno.Visible = usado > 0
+end
+
+-- guarda aquí todo lo que se toma en Monitores
+local function recoger(entrada, destino, maximo)
+	while #entrada > 0 do
+		local toma = table.remove(entrada, 1)
+		for m, p in pairs(toma.actores) do -- un solo muñeco por personaje: gasta menos memoria
+			if plantillas[m] and plantillas[m] ~= p then
+				p:Destroy()
+				toma.actores[m] = plantillas[m]
+			else
+				plantillas[m] = p
+			end
+		end
+		toma.gente = nil
+		table.insert(destino, toma)
+		if #destino > maximo then table.remove(destino, 1) end
+		cambio = true
+	end
+end
+table.insert(Cine.alCuadro, function()
+	recoger(Cine.fotos, fotos, MAX_FOTOS)
+	recoger(Cine.videos, videos, MAX_VIDEOS)
+	if cambio and fondo.Visible and pagina.Visible then refrescar() end
+end)
+jugador.CharacterAdded:Connect(cerrar)
+end)()
+---------------- FIN PARTE 4 · pega la siguiente parte debajo ----------------
