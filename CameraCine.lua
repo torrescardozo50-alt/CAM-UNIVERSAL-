@@ -791,6 +791,10 @@ local fila = Cine.fila(pagina, {
 bFotoTab, bGrabarTab = fila[2], fila[3]
 bDejar = boton(Cine.mandos, UDim2.new(1, -145, 1, -278), UDim2.fromOffset(120, 30), "Dejar cámara 0/9")
 bDejar.TextSize = 11
+local bRecoger = boton(Cine.mandos, UDim2.new(1, -145, 1, -314), UDim2.fromOffset(120, 30), "Recoger todas", function()
+	for n = 1, FIJAS do quitar(n) end
+end)
+bRecoger.TextSize = 11
 bDejar.Activated:Connect(function()
 		local libre
 		for n = 1, FIJAS do if not camaras[n] then libre = n break end end
