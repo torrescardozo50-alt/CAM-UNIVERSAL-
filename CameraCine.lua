@@ -241,33 +241,6 @@ end)
 bJoy.TextSize = 11
 bAimHud = boton(mandos, UDim2.new(1, -145, 1, -206), UDim2.fromOffset(120, 30), "AIM: OFF")
 bAimHud.TextSize = 11
-Cine._1A = {
-	controles = controles, Cine = Cine, gui = gui, nuevo = nuevo, boton = boton, marcar = marcar,
-	fondo = fondo, abrir = abrir, abrirPestana = abrirPestana, paginas = paginas, marco = marco,
-	rec = rec, mandos = mandos, subir = function(v) subir = v end, bajar = function(v) bajar = v end,
-	zoomDir = function(v) zoomDir = v end, getMov = function() return subir, bajar, zoomDir end,
-	joyBase = joyBase, joyPerilla = joyPerilla, resetJoy = resetJoy, actualizarJoy = actualizarJoy,
-	aplicarModoJoy = aplicarModoJoy, bJoy = bJoy, bAimHud = bAimHud, esToque = esToque,
-	getJoy = function() return joyVec, joyTouch, joyActivo, modoJoy, toqueIzqTiempo, joyCentro, joyRadio end,
-	setJoyState = function(t, act, mod, tiq, c)
-		if t ~= nil then joyTouch = t end
-		if act ~= nil then joyActivo = act end
-		if mod ~= nil then modoJoy = mod end
-		if tiq ~= nil then toqueIzqTiempo = tiq end
-		if c ~= nil then joyCentro = c end
-	end,
-	BOTON = BOTON, CREMA = CREMA, NEGRO = NEGRO, BORDE = BORDE,
-}
--- CÁMARA DE CINE · PARTE 1B (pegar debajo de 1A en el mismo LocalScript)
-local S = Cine._1A
-local controles, gui, boton, marcar = S.controles, S.gui, S.boton, S.marcar
-local fondo, abrir, abrirPestana, paginas = S.fondo, S.abrir, S.abrirPestana, S.paginas
-local marco, rec, mandos, esToque = S.marco, S.rec, S.mandos, S.esToque
-local joyBase, resetJoy, actualizarJoy = S.joyBase, S.resetJoy, S.actualizarJoy
-local aplicarModoJoy, bJoy, bAimHud = S.aplicarModoJoy, S.bJoy, S.bAimHud
-local BOTON, CREMA, BORDE = S.BOTON, S.CREMA, S.BORDE
-local centroDe = Cine.centroDe
-
 ---------------- CÁMARA ANTIGUA ----------------
 local modelo, piezas = nil, {}
 local function crearModelo()
@@ -299,21 +272,23 @@ end
 ---------------- ENCENDER Y APAGAR ----------------
 local posicion, yaw, pitch, zoom = Vector3.zero, 0, 0, 70
 local tercera, aim, fijado = true, false, nil
-local raiz, anclado, fovAntes, tipoAntes
+local raiz, humano, anclado, fovAntes, tipoAntes
 local sepia = Instance.new("ColorCorrectionEffect")
 sepia.TintColor, sepia.Saturation, sepia.Contrast = Color3.fromRGB(250, 244, 230), -1, 0.25
 sepia.Enabled, sepia.Parent = false, Lighting
 local bActiva, bAimTab, marca
 local miradas = {}
 
-local function limpiarMiradas()
-	for k in pairs(miradas) do miradas[k] = nil end
-end
 local function sincronizarAim()
-	local txt = aim and "AIM: ON" or "AIM: OFF"
 	if bAimTab then bAimTab.Text, marcar(bAimTab, aim) end
 	if bAimHud then bAimHud.Text, marcar(bAimHud, aim) end
 end
+bAimHud.Activated:Connect(function()
+	aim, fijado = not aim, nil
+	if aim then encender() end
+	sincronizarAim()
+end)
+
 local function apuntado()
 	local cam = workspace.CurrentCamera
 	local mejor, cerca = nil, math.rad(22)
@@ -331,15 +306,14 @@ local function apagar()
 	if not Cine.activa then return end
 	Cine.activa = false
 	RunService:UnbindFromRenderStep("CineCam")
-	if modelo then modelo:Destroy() modelo = nil end
+	modelo:Destroy()
 	if raiz and raiz.Parent then raiz.Anchored = anclado end
 	local cam = workspace.CurrentCamera
 	cam.CameraType, cam.FieldOfView = tipoAntes, fovAntes
 	mandos.Visible, marco.Visible, sepia.Enabled = false, false, false
-	S.subir(0) S.bajar(0) S.zoomDir(0)
-	fijado = nil
-	S.setJoyState(nil, nil, nil, 0, nil)
-	limpiarMiradas()
+	subir, bajar, zoomDir, fijado = 0, 0, 0, nil
+	toqueIzqTiempo = 0
+	table.clear(miradas)
 	resetJoy(true)
 	bActiva.Text = "Cámara: OFF"
 	marcar(bActiva, false)
@@ -350,6 +324,7 @@ local function encender()
 	raiz = char and char:FindFirstChild("HumanoidRootPart")
 	if not raiz or Cine.activa then return end
 	Cine.activa = true
+	humano = char:FindFirstChildOfClass("Humanoid")
 	anclado = raiz.Anchored
 	raiz.Anchored = true
 	local cam = workspace.CurrentCamera
@@ -359,7 +334,7 @@ local function encender()
 	crearModelo()
 	local actualPos, actualRot, giro = posicion, CFrame.fromEulerAnglesYXZ(pitch, yaw, 0), 0
 	mandos.Visible, marco.Visible, fondo.Visible = true, true, false
-	S.setJoyState(nil, nil, nil, 0, nil)
+	toqueIzqTiempo = 0
 	resetJoy(false)
 	aplicarModoJoy(bJoy)
 	sincronizarAim()
@@ -370,7 +345,6 @@ local function encender()
 		sepia.Enabled = A.filtro
 		cam.CameraType = Enum.CameraType.Scriptable
 		local nativo = controles and controles:GetMoveVector() or Vector3.zero
-		local joyVec, _, joyActivo, modoJoy, toqueIzqTiempo = S.getJoy()
 		if modoJoy == "AUTO" and not joyActivo then
 			local hayToqueIzq = false
 			for t, v in pairs(miradas) do
@@ -383,18 +357,14 @@ local function encender()
 			end
 			if hayToqueIzq and nativo.Magnitude < 0.05 then
 				toqueIzqTiempo += dt
-				S.setJoyState(nil, nil, nil, toqueIzqTiempo, nil)
 				if toqueIzqTiempo >= 1.2 then
-					joyBase.Visible = true
-					S.setJoyState(nil, true, nil, toqueIzqTiempo, nil)
+					joyActivo, joyBase.Visible = true, true
 					aplicarModoJoy(bJoy)
 				end
 			else
 				toqueIzqTiempo = math.max(0, toqueIzqTiempo - dt * 2)
-				S.setJoyState(nil, nil, nil, toqueIzqTiempo, nil)
 			end
 		end
-		local subir, bajar, zoomDir = S.getMov()
 		local palanca = joyActivo and joyVec or nativo
 		local rot = CFrame.fromEulerAnglesYXZ(pitch, yaw, 0)
 		local enToma = false
@@ -428,11 +398,6 @@ local function encender()
 		rec.Visible = os.clock() % 1 < 0.6
 	end)
 end
-bAimHud.Activated:Connect(function()
-	aim, fijado = not aim, nil
-	if aim then encender() end
-	sincronizarAim()
-end)
 Cine.encender, Cine.apagar = encender, apagar
 function Cine.camara() return piezas[1] and Cine.activa and piezas[1].p.CFrame or workspace.CurrentCamera.CFrame end
 
@@ -502,7 +467,7 @@ local function ponerObjetivo(m)
 		marca = Instance.new("BillboardGui")
 		marca.Size, marca.AlwaysOnTop, marca.ResetOnSpawn = UDim2.fromOffset(130, 22), true, false
 		marca.StudsOffsetWorldSpace, marca.Adornee = Vector3.new(0, 4, 0), m:FindFirstChild("Head") or m
-		Cine.nuevo("TextLabel", marca, UDim2.new(), UDim2.fromScale(1, 1), m.Name).BackgroundTransparency = 0.4
+		nuevo("TextLabel", marca, UDim2.new(), UDim2.fromScale(1, 1), m.Name).BackgroundTransparency = 0.4
 		marca.Parent = jugador.PlayerGui
 	end
 	bMarcar.Text = m and "Objetivo: " .. m.Name or "Marcar objetivo"
@@ -557,11 +522,10 @@ end)
 UIS.InputBegan:Connect(function(i, enInterfaz)
 	if not Cine.activa or enInterfaz then return end
 	if i.UserInputType == Enum.UserInputType.Touch then
-		local _, joyTouch, joyActivo, modoJoy, _, _, joyRadio = S.getJoy()
 		local p = Vector2.new(i.Position.X, i.Position.Y)
 		local c = joyBase.AbsolutePosition + joyBase.AbsoluteSize * 0.5
 		if joyActivo and not joyTouch and (p - c).Magnitude <= joyRadio * 1.45 then
-			S.setJoyState(i, nil, nil, nil, c)
+			joyTouch, joyCentro = i, c
 			actualizarJoy(p)
 			return
 		end
@@ -580,7 +544,6 @@ UIS.InputChanged:Connect(function(i)
 		movido = movido or d.Magnitude > 8
 		if movido then abrir.Position = UDim2.new(inicio.X.Scale, inicio.X.Offset + d.X, inicio.Y.Scale, inicio.Y.Offset + d.Y) end
 	end
-	local _, joyTouch = S.getJoy()
 	if Cine.activa and i == joyTouch then actualizarJoy(Vector2.new(i.Position.X, i.Position.Y)) return end
 	if Cine.activa and (miradas[i] == true or (miradas.raton and i.UserInputType == Enum.UserInputType.MouseMovement)) then
 		local g = Cine.ajustes.giro
@@ -590,7 +553,6 @@ UIS.InputChanged:Connect(function(i)
 	end
 end)
 local function soltar(i)
-	local _, joyTouch = S.getJoy()
 	if i == joyTouch then resetJoy(false) end
 	miradas[i] = nil
 	if i.UserInputType == Enum.UserInputType.MouseButton2 then miradas.raton = nil end
