@@ -11,6 +11,7 @@ end)
 
 local NEGRO, CREMA = Color3.fromRGB(9, 9, 9), Color3.fromRGB(226, 216, 190)
 local BOTON, BORDE = Color3.fromRGB(28, 27, 25), Color3.fromRGB(150, 142, 122)
+local AMARILLO = Color3.fromRGB(255, 220, 70)
 
 local Cine = {
 	activa = false, objetivo = nil, toma = nil, alCuadro = {},
@@ -169,11 +170,11 @@ local mandos = nuevo("Frame", gui, UDim2.new(), UDim2.fromScale(1, 1))
 mandos.BackgroundTransparency, mandos.Visible = 1, false
 Cine.mandos = mandos
 
-local subir, bajar, zoomDir, rollDir = 0, 0, 0, 0
+local subir, bajar, zoomDir = 0, 0, 0
 local joyVec, joyTouch, joyActivo = Vector3.zero, nil, false
 local modoJoy = "AUTO"
 local toqueIzqTiempo = 0
-local joyCentro, joyRadio = Vector2.zero, 55
+local joyCentro, joyRadio = Vector2.zero, 52
 
 local function esToque(i)
 	return i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseButton1
@@ -187,17 +188,11 @@ mantener(-80, -170, "▲", function(v) subir = v end)
 mantener(-80, -105, "▼", function(v) bajar = v end)
 mantener(-145, -170, "Zoom +", function(v) zoomDir = v end)
 mantener(-145, -105, "Zoom −", function(v) zoomDir = -v end)
-mantener(-145, -235, "⟲", function(v) rollDir = v end)
-mantener(-80, -235, "⟳", function(v) rollDir = -v end)
-local anguloModo = false
-boton(mandos, UDim2.new(1, -145, 1, -285), UDim2.fromOffset(120, 40), "Dedo: LENTE", function(b)
-	anguloModo = not anguloModo
-	b.Text = anguloModo and "Dedo: ÁNGULO" or "Dedo: LENTE"
-end)
 
+-- Joystick estilo Roblox + letras amarillas en el hueco superior derecho
 local joyBase = Instance.new("Frame")
-joyBase.Size = UDim2.fromOffset(120, 120)
-joyBase.Position = UDim2.new(0, 48, 1, -168)
+joyBase.Size = UDim2.fromOffset(116, 116)
+joyBase.Position = UDim2.new(1, -162, 1, -304)
 joyBase.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
 joyBase.BackgroundTransparency = 0.45
 joyBase.Visible = false
@@ -207,8 +202,8 @@ local joyStroke = Instance.new("UIStroke", joyBase)
 joyStroke.Color, joyStroke.Transparency, joyStroke.Thickness = Color3.fromRGB(220, 220, 220), 0.65, 2
 
 local joyPerilla = Instance.new("Frame")
-joyPerilla.Size = UDim2.fromOffset(48, 48)
-joyPerilla.Position = UDim2.new(0.5, -24, 0.5, -24)
+joyPerilla.Size = UDim2.fromOffset(46, 46)
+joyPerilla.Position = UDim2.new(0.5, -23, 0.5, -23)
 joyPerilla.BackgroundColor3 = Color3.fromRGB(235, 235, 235)
 joyPerilla.BackgroundTransparency = 0.25
 joyPerilla.Parent = joyBase
@@ -216,13 +211,13 @@ Instance.new("UICorner", joyPerilla).CornerRadius = UDim.new(1, 0)
 
 local function resetJoy(ocultar)
 	joyTouch, joyVec = nil, Vector3.zero
-	joyPerilla.Position = UDim2.new(0.5, -24, 0.5, -24)
+	joyPerilla.Position = UDim2.new(0.5, -23, 0.5, -23)
 	if ocultar then joyBase.Visible = false end
 end
 local function actualizarJoy(pos)
 	local d = pos - joyCentro
 	if d.Magnitude > joyRadio then d = d.Unit * joyRadio end
-	joyPerilla.Position = UDim2.new(0.5, d.X - 24, 0.5, d.Y - 24)
+	joyPerilla.Position = UDim2.new(0.5, d.X - 23, 0.5, d.Y - 23)
 	joyVec = Vector3.new(math.clamp(d.X / joyRadio, -1, 1), 0, math.clamp(d.Y / joyRadio, -1, 1))
 end
 local bJoy
@@ -236,14 +231,17 @@ local function aplicarModoJoy(b)
 		joyActivo = not controles
 		joyBase.Visible = Cine.activa and joyActivo
 	end
-	if b then b.Text = (modoJoy == "AUTO" and joyActivo) and "Joy: AUTO*" or ("Joy: " .. modoJoy) end
+	if b then
+		b.Text = (modoJoy == "AUTO" and joyActivo) and "JOY: AUTO*" or ("JOY: " .. modoJoy)
+		b.TextColor3 = AMARILLO
+	end
 end
-bJoy = boton(mandos, UDim2.new(0, 16, 0.14, 0), UDim2.fromOffset(115, 34), "Joy: AUTO", function(b)
+bJoy = boton(mandos, UDim2.new(1, -162, 1, -338), UDim2.fromOffset(116, 28), "JOY: AUTO", function(b)
 	modoJoy = modoJoy == "AUTO" and "PROPIO" or (modoJoy == "PROPIO" and "ROBLOX" or "AUTO")
 	toqueIzqTiempo = 0
 	aplicarModoJoy(b)
 end)
-bJoy.TextSize = 12
+bJoy.TextSize, bJoy.TextColor3 = 11, AMARILLO
 ---------------- CÁMARA ANTIGUA ----------------
 local modelo, piezas = nil, {}
 local function crearModelo()
@@ -273,8 +271,8 @@ local function crearModelo()
 end
 
 ---------------- ENCENDER Y APAGAR ----------------
-local posicion, yaw, pitch, zoom, inclinar = Vector3.zero, 0, 0, 70, 0
-local verYaw, verPitch, tercera, aim, fijado = 0, 0, true, false, nil
+local posicion, yaw, pitch, zoom = Vector3.zero, 0, 0, 70
+local tercera, aim, fijado = true, false, nil
 local raiz, humano, anclado, fovAntes, tipoAntes
 local sepia = Instance.new("ColorCorrectionEffect")
 sepia.TintColor, sepia.Saturation, sepia.Contrast = Color3.fromRGB(250, 244, 230), -1, 0.25
@@ -304,7 +302,7 @@ local function apagar()
 	local cam = workspace.CurrentCamera
 	cam.CameraType, cam.FieldOfView = tipoAntes, fovAntes
 	mandos.Visible, marco.Visible, sepia.Enabled = false, false, false
-	subir, bajar, zoomDir, rollDir, fijado = 0, 0, 0, 0, nil
+	subir, bajar, zoomDir, fijado = 0, 0, 0, nil
 	toqueIzqTiempo = 0
 	table.clear(miradas)
 	resetJoy(true)
@@ -321,7 +319,7 @@ local function encender()
 	anclado = raiz.Anchored
 	raiz.Anchored = true
 	local cam = workspace.CurrentCamera
-	tipoAntes, fovAntes, zoom, inclinar = cam.CameraType, cam.FieldOfView, cam.FieldOfView, 0
+	tipoAntes, fovAntes, zoom = cam.CameraType, cam.FieldOfView, cam.FieldOfView
 	pitch, yaw = cam.CFrame:ToEulerAnglesYXZ()
 	posicion = (raiz.CFrame * CFrame.new(3, 2, -5)).Position
 	crearModelo()
@@ -370,7 +368,6 @@ local function encender()
 		if not enToma then
 			posicion += (rot:VectorToWorldSpace(palanca) + Vector3.yAxis * (subir - bajar)) * A.velocidad * dt
 			zoom = math.clamp(zoom - zoomDir * 35 * dt, 15, 100)
-			inclinar = math.clamp(inclinar + rollDir * 0.8 * dt, -1.2, 1.2)
 		end
 		local t = A.suave and 1 - math.exp(-6 * dt) or 1
 		actualPos = actualPos:Lerp(posicion, t)
@@ -378,7 +375,7 @@ local function encender()
 			if not fijado or not fijado:IsDescendantOf(workspace) then fijado = apuntado() end
 			if fijado then pitch, yaw = CFrame.lookAt(actualPos, centroDe(fijado)):ToEulerAnglesYXZ() end
 		end
-		local meta = CFrame.fromEulerAnglesYXZ(pitch, yaw, inclinar)
+		local meta = CFrame.fromEulerAnglesYXZ(pitch, yaw, 0)
 		actualRot = (aim and fijado) and meta or actualRot:Lerp(meta, t)
 		local cine = CFrame.new(actualPos) * actualRot
 		giro += dt * 4
@@ -386,8 +383,7 @@ local function encender()
 			d.p.CFrame = cine * d.off * (d.gira and CFrame.Angles(giro, 0, 0) or CFrame.identity)
 			d.p.LocalTransparencyModifier = tercera and 0 or 1
 		end
-		cam.CFrame = tercera and cine * CFrame.fromEulerAnglesYXZ(verPitch, verYaw, 0) * CFrame.new(0, 0, A.distancia)
-			or cine * CFrame.new(0, 0, -2)
+		cam.CFrame = tercera and cine * CFrame.new(0, 0, A.distancia) or cine * CFrame.new(0, 0, -2)
 		cam.FieldOfView = zoom
 		tiempo += dt
 		datos.Text = string.format("%02d:%02d  ZOOM %.1fx%s", math.floor(tiempo / 60), math.floor(tiempo % 60),
@@ -545,14 +541,9 @@ UIS.InputChanged:Connect(function(i)
 	if Cine.activa and i == joyTouch then actualizarJoy(Vector2.new(i.Position.X, i.Position.Y)) return end
 	if Cine.activa and (miradas[i] == true or (miradas.raton and i.UserInputType == Enum.UserInputType.MouseMovement)) then
 		local g = Cine.ajustes.giro
-		if anguloModo and tercera then
-			verYaw -= i.Delta.X * g
-			verPitch = math.clamp(verPitch - i.Delta.Y * g, -1.4, 1.4)
-		else
-			if math.abs(i.Delta.X) + math.abs(i.Delta.Y) > 6 then fijado = nil end
-			yaw -= i.Delta.X * g
-			pitch = math.clamp(pitch - i.Delta.Y * g, -1.4, 1.4)
-		end
+		if math.abs(i.Delta.X) + math.abs(i.Delta.Y) > 6 then fijado = nil end
+		yaw -= i.Delta.X * g
+		pitch = math.clamp(pitch - i.Delta.Y * g, -1.4, 1.4)
 	end
 end)
 local function soltar(i)
@@ -565,3 +556,4 @@ UIS.InputEnded:Connect(soltar)
 UIS.InputCancel:Connect(soltar)
 jugador.CharacterAdded:Connect(apagar)
 abrirPestana("Cámara")
+
