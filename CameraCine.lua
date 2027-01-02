@@ -173,6 +173,11 @@ mandos.BackgroundTransparency, mandos.Visible = 1, false
 Cine.mandos = mandos
 
 local subir, bajar, zoomDir, rollDir = 0, 0, 0, 0
+local joyVec, joyTouch, joyActivo = Vector3.zero, nil, false
+local modoJoy = "AUTO" -- "AUTO", "ROBLOX", "PROPIO"
+local toqueIzqTiempo = 0
+local joyCentro, joyRadio = Vector2.zero, 55
+
 local function esToque(i)
 	return i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseButton1
 end
@@ -192,6 +197,59 @@ boton(mandos, UDim2.new(1, -145, 1, -285), UDim2.fromOffset(120, 40), "Dedo: LEN
 	anguloModo = not anguloModo
 	b.Text = anguloModo and "Dedo: ÁNGULO" or "Dedo: LENTE"
 end)
+
+-- Joystick estilo Roblox (respaldo automático si el juego bloquea/no expone GetControls)
+local joyBase = Instance.new("Frame")
+joyBase.Size = UDim2.fromOffset(120, 120)
+joyBase.Position = UDim2.new(0, 48, 1, -168)
+joyBase.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+joyBase.BackgroundTransparency = 0.45
+joyBase.Visible = false
+joyBase.Parent = mandos
+Instance.new("UICorner", joyBase).CornerRadius = UDim.new(1, 0)
+local joyStroke = Instance.new("UIStroke", joyBase)
+joyStroke.Color, joyStroke.Transparency, joyStroke.Thickness = Color3.fromRGB(220, 220, 220), 0.65, 2
+
+local joyPerilla = Instance.new("Frame")
+joyPerilla.Size = UDim2.fromOffset(48, 48)
+joyPerilla.Position = UDim2.new(0.5, -24, 0.5, -24)
+joyPerilla.BackgroundColor3 = Color3.fromRGB(235, 235, 235)
+joyPerilla.BackgroundTransparency = 0.25
+joyPerilla.Parent = joyBase
+Instance.new("UICorner", joyPerilla).CornerRadius = UDim.new(1, 0)
+
+local function resetJoy(ocultar)
+	joyTouch = nil
+	joyVec = Vector3.zero
+	joyPerilla.Position = UDim2.new(0.5, -24, 0.5, -24)
+	if ocultar then joyBase.Visible = false end
+end
+local function actualizarJoy(pos)
+	local d = pos - joyCentro
+	if d.Magnitude > joyRadio then d = d.Unit * joyRadio end
+	joyPerilla.Position = UDim2.new(0.5, d.X - 24, 0.5, d.Y - 24)
+	joyVec = Vector3.new(d.X / joyRadio, 0, d.Y / joyRadio)
+end
+local function aplicarModoJoy(b)
+	if modoJoy == "PROPIO" then
+		joyActivo = true
+		joyBase.Visible = Cine.activa
+	elseif modoJoy == "ROBLOX" then
+		joyActivo = false
+		resetJoy(true)
+	else
+		joyActivo = not controles
+		joyBase.Visible = Cine.activa and joyActivo
+	end
+	if b then b.Text = "Joy: " .. modoJoy end
+end
+local bJoy = boton(mandos, UDim2.new(0, 16, 0.14, 0), UDim2.fromOffset(115, 34), "Joy: AUTO", function(b)
+	modoJoy = modoJoy == "AUTO" and "PROPIO" or (modoJoy == "PROPIO" and "ROBLOX" or "AUTO")
+	toqueIzqTiempo = 0
+	aplicarModoJoy(b)
+end)
+bJoy.TextSize = 12
+
 ---------------- CÁMARA ANTIGUA ----------------
 local modelo, piezas = nil, {}
 local function crearModelo()
@@ -228,6 +286,7 @@ local sepia = Instance.new("ColorCorrectionEffect")
 sepia.TintColor, sepia.Saturation, sepia.Contrast = Color3.fromRGB(250, 244, 230), -1, 0.25
 sepia.Enabled, sepia.Parent = false, Lighting
 local bActiva, marca
+local miradas = {}
 
 local function apuntado() -- la persona más cercana al centro de la imagen
 	local cam = workspace.CurrentCamera
@@ -252,6 +311,8 @@ local function apagar()
 	cam.CameraType, cam.FieldOfView = tipoAntes, fovAntes
 	mandos.Visible, marco.Visible, sepia.Enabled = false, false, false
 	subir, bajar, zoomDir, rollDir, fijado = 0, 0, 0, 0, nil
+	toqueIzqTiempo = 0
+	resetJoy(true)
 	bActiva.Text = "Cámara: OFF"
 	marcar(bActiva, false)
 end
@@ -271,13 +332,36 @@ local function encender()
 	crearModelo()
 	local actualPos, actualRot, giro, tiempo = posicion, CFrame.fromEulerAnglesYXZ(pitch, yaw, 0), 0, 0
 	mandos.Visible, marco.Visible, fondo.Visible = true, true, false
+	toqueIzqTiempo = 0
+	resetJoy(false)
+	aplicarModoJoy(bJoy)
 	bActiva.Text = "Cámara: ON"
 	marcar(bActiva, true)
 	RunService:BindToRenderStep("CineCam", Enum.RenderPriority.Camera.Value + 1, function(dt)
 		local A = Cine.ajustes
 		sepia.Enabled = A.filtro
 		cam.CameraType = Enum.CameraType.Scriptable
-		local palanca = controles and controles:GetMoveVector() or Vector3.zero
+		local nativo = controles and controles:GetMoveVector() or Vector3.zero
+		if modoJoy == "AUTO" and not joyActivo then
+			local hayToqueIzq = false
+			for t in pairs(miradas) do
+				if typeof(t) == "InputObject" and t.UserInputType == Enum.UserInputType.Touch
+					and t.Position.X <= cam.ViewportSize.X * 0.4 then
+					hayToqueIzq = true
+					break
+				end
+			end
+			if hayToqueIzq and nativo.Magnitude < 0.05 then
+				toqueIzqTiempo += dt
+				if toqueIzqTiempo >= 1.2 then
+					joyActivo = true
+					joyBase.Visible = true
+				end
+			else
+				toqueIzqTiempo = 0
+			end
+		end
+		local palanca = joyActivo and joyVec or nativo
 		local rot = CFrame.fromEulerAnglesYXZ(pitch, yaw, 0)
 		local enToma = false
 		if Cine.toma then -- la pestaña Tomas maneja la cámara
@@ -377,10 +461,7 @@ RunService.Heartbeat:Connect(function(dt)
 	end
 end)
 local function cambiar(clave, b, nombre)
-		if false then
-		
-		
-		
+	if false then
 	end
 	modo[clave] = not modo[clave]
 	b.Text = nombre
@@ -400,7 +481,7 @@ local function ponerObjetivo(m)
 		nuevo("TextLabel", marca, UDim2.new(), UDim2.fromScale(1, 1), m.Name).BackgroundTransparency = 0.4
 		marca.Parent = jugador.PlayerGui
 	end
-	bMarcar.Text = m and "Objetivo: " .. m.Name or "Marcar objetivo"
+		bMarcar.Text = m and "Objetivo: " .. m.Name or "Marcar objetivo"
 end
 UIS.TouchTapInWorld:Connect(function(punto, enInterfaz)
 	if not marcando or enInterfaz then return end
@@ -452,7 +533,6 @@ botones.calor = f2[3]
 
 ---------------- DEDO, BOTÓN MOVIBLE Y LIMPIEZA ----------------
 local arrastre, origen, inicio, movido
-local miradas = {}
 abrir.InputBegan:Connect(function(i)
 	if esToque(i) then arrastre, origen, inicio, movido = i, i.Position, abrir.Position, false end
 end)
@@ -462,9 +542,23 @@ abrir.Activated:Connect(function()
 	abrirPestana("Cámara")
 end)
 UIS.InputBegan:Connect(function(i, enInterfaz)
-	if Cine.activa and not enInterfaz and (i.UserInputType == Enum.UserInputType.MouseButton2
-		or i.UserInputType == Enum.UserInputType.Touch and i.Position.X > workspace.CurrentCamera.ViewportSize.X * 0.4) then
-		miradas[i.UserInputType == Enum.UserInputType.Touch and i or "raton"] = true
+	if not Cine.activa or enInterfaz then return end
+	if i.UserInputType == Enum.UserInputType.Touch then
+		local p = Vector2.new(i.Position.X, i.Position.Y)
+		local c = joyBase.AbsolutePosition + joyBase.AbsoluteSize * 0.5
+		if joyActivo and not joyTouch and (p - c).Magnitude <= joyRadio * 1.45 then
+			joyTouch = i
+			joyCentro = c
+			actualizarJoy(p)
+			return
+		end
+		if i.Position.X > workspace.CurrentCamera.ViewportSize.X * 0.4 then
+			miradas[i] = true
+		elseif modoJoy == "AUTO" and not joyActivo then
+			miradas[i] = true -- se usa para detectar si el joystick nativo no responde
+		end
+	elseif i.UserInputType == Enum.UserInputType.MouseButton2 then
+		miradas.raton = true
 	end
 end)
 UIS.InputChanged:Connect(function(i)
@@ -474,6 +568,10 @@ UIS.InputChanged:Connect(function(i)
 		if movido then
 			abrir.Position = UDim2.new(inicio.X.Scale, inicio.X.Offset + d.X, inicio.Y.Scale, inicio.Y.Offset + d.Y)
 		end
+	end
+	if Cine.activa and i == joyTouch then
+		actualizarJoy(Vector2.new(i.Position.X, i.Position.Y))
+		return
 	end
 	if Cine.activa and (miradas[i] or miradas.raton and i.UserInputType == Enum.UserInputType.MouseMovement) then
 		local g = Cine.ajustes.giro
@@ -488,6 +586,7 @@ UIS.InputChanged:Connect(function(i)
 	end
 end)
 UIS.InputEnded:Connect(function(i)
+	if i == joyTouch then resetJoy(false) end
 	miradas[i] = nil
 	if i.UserInputType == Enum.UserInputType.MouseButton2 then miradas.raton = nil end
 	if i == arrastre or i.UserInputType == Enum.UserInputType.MouseButton1 then arrastre = nil end
