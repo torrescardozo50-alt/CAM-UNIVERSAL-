@@ -1,4 +1,4 @@
--- CÁMARA DE CINE · PARTE 1A (LocalScript en StarterPlayerScripts)
+-- CÁMARA DE CINE · PARTE 1 COMPLETA (LocalScript en StarterPlayerScripts)
 local Players = game:GetService("Players")
 local Lighting = game:GetService("Lighting")
 local RunService = game:GetService("RunService")
@@ -187,7 +187,6 @@ mantener(-80, -105, "▼", function(v) bajar = v end)
 mantener(-145, -170, "Zoom +", function(v) zoomDir = v end)
 mantener(-145, -105, "Zoom −", function(v) zoomDir = -v end)
 
--- Joystick estilo Roblox (paleta café/crema)
 local joyBase = Instance.new("Frame")
 joyBase.Size = UDim2.fromOffset(116, 116)
 joyBase.Position = UDim2.new(0, 32, 1, -156)
@@ -242,6 +241,7 @@ end)
 bJoy.TextSize = 11
 bAimHud = boton(mandos, UDim2.new(1, -145, 1, -206), UDim2.fromOffset(120, 30), "AIM: OFF")
 bAimHud.TextSize = 11
+
 ---------------- CÁMARA ANTIGUA ----------------
 local modelo, piezas = nil, {}
 local function crearModelo()
@@ -273,7 +273,7 @@ end
 ---------------- ENCENDER Y APAGAR ----------------
 local posicion, yaw, pitch, zoom = Vector3.zero, 0, 0, 70
 local tercera, aim, fijado = true, false, nil
-local raiz, humano, anclado, fovAntes, tipoAntes
+local raiz, anclado, fovAntes, tipoAntes
 local sepia = Instance.new("ColorCorrectionEffect")
 sepia.TintColor, sepia.Saturation, sepia.Contrast = Color3.fromRGB(250, 244, 230), -1, 0.25
 sepia.Enabled, sepia.Parent = false, Lighting
@@ -282,14 +282,15 @@ local miradas = {}
 
 local function sincronizarAim()
 	local txt = aim and "AIM: ON" or "AIM: OFF"
-	if bAimTab then bAimTab.Text, marcar(bAimTab, aim) end
-	if bAimHud then bAimHud.Text, marcar(bAimHud, aim) end
+	if bAimTab then
+		bAimTab.Text = txt
+		marcar(bAimTab, aim)
+	end
+	if bAimHud then
+		bAimHud.Text = txt
+		marcar(bAimHud, aim)
+	end
 end
-bAimHud.Activated:Connect(function()
-	aim, fijado = not aim, nil
-	if aim then encender() end
-	sincronizarAim()
-end)
 
 local function apuntado()
 	local cam = workspace.CurrentCamera
@@ -308,7 +309,7 @@ local function apagar()
 	if not Cine.activa then return end
 	Cine.activa = false
 	RunService:UnbindFromRenderStep("CineCam")
-	modelo:Destroy()
+	if modelo then modelo:Destroy() modelo = nil end
 	if raiz and raiz.Parent then raiz.Anchored = anclado end
 	local cam = workspace.CurrentCamera
 	cam.CameraType, cam.FieldOfView = tipoAntes, fovAntes
@@ -326,7 +327,6 @@ local function encender()
 	raiz = char and char:FindFirstChild("HumanoidRootPart")
 	if not raiz or Cine.activa then return end
 	Cine.activa = true
-	humano = char:FindFirstChildOfClass("Humanoid")
 	anclado = raiz.Anchored
 	raiz.Anchored = true
 	local cam = workspace.CurrentCamera
@@ -350,7 +350,7 @@ local function encender()
 		if modoJoy == "AUTO" and not joyActivo then
 			local hayToqueIzq = false
 			for t, v in pairs(miradas) do
-				if v == "izqAuto" and typeof(t) == "InputObject"
+				if v == "izqAuto" and typeof(t) == "Instance"
 					and t.UserInputType == Enum.UserInputType.Touch
 					and t.Position.X <= cam.ViewportSize.X * 0.4 then
 					hayToqueIzq = true
@@ -400,6 +400,11 @@ local function encender()
 		rec.Visible = os.clock() % 1 < 0.6
 	end)
 end
+bAimHud.Activated:Connect(function()
+	aim, fijado = not aim, nil
+	if aim then encender() end
+	sincronizarAim()
+end)
 Cine.encender, Cine.apagar = encender, apagar
 function Cine.camara() return piezas[1] and Cine.activa and piezas[1].p.CFrame or workspace.CurrentCamera.CFrame end
 
@@ -561,9 +566,9 @@ local function soltar(i)
 	if i == arrastre or i.UserInputType == Enum.UserInputType.MouseButton1 then arrastre = nil end
 end
 UIS.InputEnded:Connect(soltar)
-UIS.InputCancel:Connect(soltar)
 jugador.CharacterAdded:Connect(apagar)
 abrirPestana("Cámara")
+
 ---------------- PARTE 2: MONITORES (pegar debajo de la PARTE 1) ----------------
 ;(function()
 local StarterGui = game:GetService("StarterGui")
@@ -596,11 +601,16 @@ local function gente()
 end
 
 -- copia de un personaje, con cada parte marcada para moverla igual que el original
+local duenos = {}
 local function copiarActor(m)
 	for _, x in ipairs(m:GetDescendants()) do
-		if x:IsA("BasePart") and not x:GetAttribute("cgid") then
-			siguienteId += 1
-			x:SetAttribute("cgid", siguienteId)
+		if x:IsA("BasePart") then
+			local id = x:GetAttribute("cgid")
+			if not id or duenos[id] ~= x then
+				siguienteId += 1
+				x:SetAttribute("cgid", siguienteId)
+				duenos[siguienteId] = x
+			end
 		end
 	end
 	local c = copiar(m)
@@ -980,4 +990,3 @@ end)
 jugador.CharacterAdded:Connect(cerrar)
 end)()
 ---------------- FIN PARTE 2 · pega la siguiente parte debajo ----------------
-
